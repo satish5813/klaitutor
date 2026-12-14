@@ -1,0 +1,15 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+**/var/
+**/.venv/
+**/__pycache__/
+**/.pytest_cache/
+**/.ruff_cache/
+apps/web/node_modules/
+apps/web/.next/
+apps/web/test-results/
+apps/web/playwright-report/
+backups/
+*.log

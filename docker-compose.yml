@@ -1,0 +1,62 @@
+# Local stack. No public ports beyond localhost; no paid providers configured.
+name: tutor
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment: { POSTGRES_USER: tutor, POSTGRES_PASSWORD: tutor-local-only, POSTGRES_DB: tutor_dev }
+    ports: ["127.0.0.1:5433:5432"]
+    volumes: [dbdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U tutor -d tutor_dev"], interval: 5s, retries: 20 }
+  redis:
+    image: redis:7-alpine
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, retries: 20 }
+  objects:
+    image: minio/minio:latest
+    command: server /data --console-address :9001
+    environment: { MINIO_ROOT_USER: tutor-local, MINIO_ROOT_PASSWORD: tutor-local-only }
+    ports: ["127.0.0.1:9000:9000"]
+    volumes: [objdata:/data]
+    healthcheck: { test: ["CMD", "mc", "ready", "local"], interval: 5s, retries: 20 }
+  api:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    environment: &apienv
+      DATABASE_URL: postgresql+psycopg://tutor:tutor-local-only@db:5432/tutor_dev
+      REDIS_URL: redis://redis:6379/0
+      CELERY_EAGER: "false"
+      S3_ENDPOINT: http://objects:9000
+      S3_ACCESS_KEY: tutor-local
+      S3_SECRET_KEY: tutor-local-only
+      AI_MODE: "off"
+      CODE_RUNNER_URL: http://runner:8200
+      RUNNER_TOKEN: "${RUNNER_TOKEN:-change-me-local}"
+    networks: [default, runner_net]
+    command: sh -c "uv run alembic upgrade head && uv run python -m app.seed && uv run uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    ports: ["127.0.0.1:8100:8000"]
+    depends_on: { db: { condition: service_healthy }, redis: { condition: service_healthy }, objects: { condition: service_healthy } }
+    healthcheck: { test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/api/v1/health/ready')"], interval: 10s, retries: 10 }
+  worker:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    environment: *apienv
+    networks: [default, runner_net]
+    command: uv run celery -A app.worker worker --beat -l info --concurrency 2
+    depends_on: { api: { condition: service_healthy } }
+  runner:
+    # Learner code runs only here: no internet route (internal network), read-only filesystem, no privileges.
+    build: { context: apps/runner }
+    environment: { RUNNER_TOKEN: "${RUNNER_TOKEN:-change-me-local}" }
+    command: python runner.py --host 0.0.0.0 --port 8200
+    networks: [runner_net]
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    mem_limit: 512m
+    cpus: 1
+  web:
+    build: { context: apps/web }
+    environment: { API_ORIGIN: "http://api:8000" }
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on: { api: { condition: service_healthy } }
+volumes: { dbdata: {}, objdata: {} }
+networks: { default: {}, runner_net: { internal: true } }

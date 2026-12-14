@@ -1,0 +1,244 @@
+import uuid
+from datetime import date
+from decimal import Decimal
+
+from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app import assets, builds, gateway, jobs
+from app.db import get_db
+from app.errors import ApiError, forbidden, not_found
+from app.models import Asset, AssetVersion, Build, Job, KnowledgeNode, ModelUsage, ProviderPrice
+from app.prompts import SYSTEM_RULES_VERSION, TEMPLATES
+from app.routes.courses import can_write, load_version
+from app.security import Principal, audit, require, require_staff
+
+router = APIRouter(tags=["generation"])
+
+
+class BuildIn(BaseModel):
+    version_id: uuid.UUID
+    node_ids: list[str] = Field(min_length=1, max_length=200)
+    language: str = Field(default="en", pattern="^(en|te)$")
+    depth: str = Field(default="standard", pattern="^(foundation|standard|advanced)$")
+    formats: list[str] = Field(default_factory=lambda: ["lesson", "slides"])
+    budget_paise: int | None = Field(default=None, ge=0)
+
+
+def _check(db: Session, p: Principal, body: BuildIn):
+    v = load_version(db, p, body.version_id, write=True)
+    bad = [f for f in body.formats if f not in builds.FORMATS]
+    if bad or not body.formats:
+        raise ApiError(422, "invalid_formats", f"Formats must be from {builds.FORMATS}. Teaching videos are not generated.")
+    known = {n for (n,) in db.execute(select(KnowledgeNode.external_id).where(KnowledgeNode.version_id == v.id))}
+    if missing := [n for n in body.node_ids if n not in known]:
+        raise ApiError(422, "unknown_nodes", "Some nodes are not in this version", {"missing": missing})
+    if not v.meta.get("structure_approved"):
+        raise ApiError(409, "structure_not_approved", "Approve the course structure before generating material")
+    return v
+
+
+@router.post("/builds/estimate")
+def build_estimate(body: BuildIn, db: Session = Depends(get_db), p: Principal = Depends(require_staff)):
+    v = _check(db, p, body)
+    est = builds.estimate(db, v, body.node_ids, body.formats)
+    if body.budget_paise is not None and est["cost_paise"] not in (None, "0") and Decimal(est["cost_paise"]) > body.budget_paise:
+        est["notes"].append("Estimate exceeds the chosen budget for this build.")
+    return est
+
+
+@router.post("/builds", status_code=201)
+def build_create(body: BuildIn, request: Request, db: Session = Depends(get_db), p: Principal = Depends(require_staff)):
+    v = _check(db, p, body)
+    b = builds.create(db, v, body.model_dump(mode="json"), p.id)
+    audit(db, request, p, "build.create", "build", b.id, nodes=len(body.node_ids), formats=body.formats)
+    db.commit()
+    jobs.dispatch(*[j.id for j in db.scalars(select(Job).where(Job.build_id == b.id, Job.depends_on == []))])
+    db.expire_all()
+    return build_get(b.id, db, p)
+
+
+@router.post("/versions/{version_id}/approve-structure")
+def approve_structure(version_id: uuid.UUID, request: Request, db: Session = Depends(get_db), p: Principal = Depends(require_staff)):
+    v = load_version(db, p, version_id, write=True)
+    v.meta = {**v.meta, "structure_approved": True, "structure_approved_by": str(p.id)}
+    audit(db, request, p, "structure.approve", "course_version", v.id)
+    db.commit()
+    return {"ok": True}
+
+
+def _load_build(db: Session, p: Principal, build_id: uuid.UUID) -> Build:
+    b = db.get(Build, build_id)
+    if not b or b.tenant_id != p.tenant_id:
+        raise not_found("build")
+    return b
+
+
+@router.get("/builds")
+def build_list(version_id: uuid.UUID | None = None, db: Session = Depends(get_db), p: Principal = Depends(require_staff)):
+    q = select(Build).where(Build.tenant_id == p.tenant_id).order_by(Build.created_at.desc()).limit(50)
+    if version_id:
+        q = q.where(Build.version_id == version_id)
+    return [{"id": str(b.id), "status": b.status, "options": b.options, "created_at": b.created_at.isoformat(),
+             "totals": builds.totals(db, b)} for b in db.scalars(q)]
+
+
+@router.get("/builds/{build_id}")
+def build_get(build_id: uuid.UUID, db: Session = Depends(get_db), p: Principal = Depends(require_staff)):
+    b = _load_build(db, p, build_id)
+    js = list(db.scalars(select(Job).where(Job.build_id == b.id).order_by(Job.created_at)))
+    return {"id": str(b.id), "status": b.status, "options": b.options, "estimate": b.estimate, "totals": builds.totals(db, b),
+            "jobs": [jobs.job_out(j) | {"payload": j.payload} for j in js]}
+
+
+@router.post("/builds/{build_id}/{action}")
+def build_action(build_id: uuid.UUID, action: str, request: Request, db: Session = Depends(get_db), p: Principal = Depends(require_staff)):
+    if not can_write(p):
+        raise forbidden()
+    b = _load_build(db, p, build_id)
+    if action == "pause" and b.status == "running":
+        b.status = "paused"
+    elif action == "resume" and b.status == "paused":
+        b.status = "running"
+    elif action == "cancel" and b.status in ("running", "paused"):
+        b.status = "cancelled"
+        for j in db.scalars(select(Job).where(Job.build_id == b.id, Job.status.in_(("queued", "blocked")))):
+            j.status = "cancelled"
+    else:
+        raise ApiError(409, "invalid_transition", f"Cannot {action} a {b.status} build")
+    audit(db, request, p, f"build.{action}", "build", b.id)
+    db.commit()
+    if action == "resume":
+        done = {str(j.id) for j in db.scalars(select(Job).where(Job.build_id == b.id, Job.status == "succeeded"))}
+        jobs.dispatch(*[j.id for j in db.scalars(select(Job).where(Job.build_id == b.id, Job.status == "queued"))
+                        if set(j.depends_on) <= done])
+    db.expire_all()  # jobs ran in their own sessions
+    return build_get(b.id, db, p)
+
+
+@router.post("/jobs/{job_id}/retry")
+def job_retry(job_id: uuid.UUID, request: Request, db: Session = Depends(get_db), p: Principal = Depends(require_staff)):
+    if not can_write(p):
+        raise forbidden()
+    j = db.get(Job, job_id)
+    if not j or j.tenant_id != p.tenant_id:
+        raise not_found("job")
+    if j.status not in ("failed", "blocked", "cancelled"):
+        raise ApiError(409, "not_retryable", f"Job is {j.status}")
+    jobs.retry(db, j)
+    if j.build_id and (b := db.get(Build, j.build_id)).status in ("done", "failed"):
+        b.status = "running"
+    audit(db, request, p, "job.retry", "job", j.id)
+    db.commit()
+    jobs.dispatch(j.id)
+    db.refresh(j)
+    return jobs.job_out(j)
+
+
+# ---------------------------------------------------------------- 09 models and usage
+@router.get("/admin/models")
+def models_status(db: Session = Depends(get_db), p: Principal = Depends(require("admin", "coordinator", "auditor"))):
+    pr = db.scalars(select(ProviderPrice).where(ProviderPrice.tenant_id == p.tenant_id).order_by(ProviderPrice.provider,
+                                                                                                ProviderPrice.effective_from.desc()))
+    return {"status": gateway.live_status(), "rules_version": SYSTEM_RULES_VERSION,
+            "templates": [{"name": k, "version": t["version"], "max_output": t["max_output"], "task": t["task"]} for k, t in TEMPLATES.items()],
+            "prices": [{"id": str(x.id), "provider": x.provider, "model": x.model, "unit": x.unit, "paise_per_unit": str(x.paise_per_unit),
+                        "effective_from": x.effective_from.isoformat(), "fx_basis": x.fx_basis, "tax_basis": x.tax_basis, "source": x.source}
+                       for x in pr]}
+
+
+class PriceIn(BaseModel):
+    provider: str = Field(pattern="^(gemini|openai|speech|storage|compute)$")
+    model: str = Field(min_length=1, max_length=120)
+    unit: str = Field(pattern="^(input_token|cached_input_token|output_token|image|speech_minute|storage_gb_month|compute_hour)$")
+    paise_per_unit: Decimal = Field(ge=0)
+    effective_from: date
+    fx_basis: str = Field(min_length=3, max_length=200)
+    tax_basis: str = Field(default="", max_length=200)
+    source: str = Field(min_length=3, max_length=300)
+
+
+@router.post("/admin/prices", status_code=201)
+def add_price(body: PriceIn, request: Request, db: Session = Depends(get_db), p: Principal = Depends(require("admin"))):
+    row = ProviderPrice(tenant_id=p.tenant_id, **body.model_dump())
+    db.add(row)
+    audit(db, request, p, "price.add", "provider_price", "", **body.model_dump(mode="json"))
+    db.commit()
+    return {"id": str(row.id)}
+
+
+class DraftIn(BaseModel):
+    version_id: uuid.UUID
+    node_id: str
+    template: str = Field(pattern="^(write|slides|alternatives|bank|review)$")
+    language: str = Field(default="en", pattern="^(en|te)$")
+
+
+@router.post("/drafts", status_code=201)
+def create_draft(body: DraftIn, request: Request, db: Session = Depends(get_db), p: Principal = Depends(require_staff)):
+    v = load_version(db, p, body.version_id, write=True)
+    node = db.scalar(select(KnowledgeNode).where(KnowledgeNode.version_id == v.id, KnowledgeNode.external_id == body.node_id))
+    if not node:
+        raise not_found("node")
+    spans = builds.spans_for(db, v, node)
+    try:
+        r = gateway.generate(db, tenant_id=p.tenant_id, template=body.template, purpose="draft", course_id=v.course_id, spans=spans,
+                             inputs={"node": node.external_id, "node_name": node.name, "language": body.language})
+    except gateway.AiUnavailable as e:
+        raise ApiError(503, "ai_unavailable", f"{e}. Author this material manually or use approved assets.")
+    a, _ = assets.save(db, v, f"draft:{body.template}:{node.external_id}:{body.language}:{uuid.uuid4().hex[:6]}", node_id=node.external_id,
+                       kind=f"draft_{body.template}", content={"draft": r.data, "issues": r.issues}, language=body.language,
+                       origin="fixture" if r.provider == "fixture" else "ai", status="draft" if r.status == "ok" else "needs_review",
+                       source_refs=[s["id"] for s in spans], user_id=p.id)
+    audit(db, request, p, "model.draft", "asset", a.id, template=body.template, provider=r.provider, usage_id=r.usage_id)
+    db.commit()
+    return {"asset": assets.out(a), "status": r.status, "issues": r.issues, "provider": r.provider}
+
+
+@router.get("/usage")
+def usage(db: Session = Depends(get_db), p: Principal = Depends(require("admin", "coordinator", "auditor"))):
+    rows = list(db.scalars(select(ModelUsage).where(ModelUsage.tenant_id == p.tenant_id).order_by(ModelUsage.created_at.desc()).limit(200)))
+    tot = db.execute(select(ModelUsage.provider, func.count(), func.coalesce(func.sum(ModelUsage.cost_paise), 0))
+                     .where(ModelUsage.tenant_id == p.tenant_id).group_by(ModelUsage.provider)).all()
+    return {"totals": [{"provider": pr, "calls": n, "cost_paise": str(c)} for pr, n, c in tot],
+            "rows": [{"id": str(u.id), "provider": u.provider, "model": u.model, "template": u.template, "template_version": u.template_version,
+                      "purpose": u.purpose, "input_tokens": u.input_tokens, "cached_input_tokens": u.cached_input_tokens,
+                      "output_tokens": u.output_tokens, "cost_paise": str(u.cost_paise), "outcome": u.outcome,
+                      "created_at": u.created_at.isoformat()} for u in rows]}
+
+
+# ---------------------------------------------------------------- asset versions (shared with step 10)
+def load_asset(db: Session, p: Principal, asset_id: uuid.UUID) -> Asset:
+    a = db.get(Asset, asset_id)
+    if not a or a.tenant_id != p.tenant_id:
+        raise not_found("asset")
+    return a
+
+
+class AssetEdit(BaseModel):
+    content: dict
+    note: str = Field(default="", max_length=500)
+
+
+@router.put("/assets/{asset_id}")
+def edit_asset(asset_id: uuid.UUID, body: AssetEdit, request: Request, db: Session = Depends(get_db), p: Principal = Depends(require_staff)):
+    a = load_asset(db, p, asset_id)
+    if not p.any_role("admin", "coordinator", "faculty"):
+        raise forbidden()
+    v = load_version(db, p, a.version_id)
+    if v.status != "draft":
+        raise ApiError(409, "version_frozen", "Published releases are frozen. Edit in a new draft version.")
+    a, stale = assets.save(db, v, a.key, node_id=a.node_id, kind=a.kind, content=body.content, level=a.level, language=a.language,
+                           method=a.method, origin="manual", status="draft", user_id=p.id, note=body.note)
+    audit(db, request, p, "asset.edit", "asset", a.id, version=a.current_no, invalidated=stale)
+    db.commit()
+    return {"asset": assets.out(a), "invalidated": stale}
+
+
+@router.get("/assets/{asset_id}/versions")
+def asset_versions(asset_id: uuid.UUID, db: Session = Depends(get_db), p: Principal = Depends(require_staff)):
+    a = load_asset(db, p, asset_id)
+    return [{"number": x.number, "note": x.note, "created_at": x.created_at.isoformat(), "content": x.content}
+            for x in db.scalars(select(AssetVersion).where(AssetVersion.asset_id == a.id).order_by(AssetVersion.number.desc()))]

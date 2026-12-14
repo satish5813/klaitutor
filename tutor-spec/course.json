@@ -1,0 +1,530 @@
+{
+  "code": "26BB1314E",
+  "title": "Business Analytics Essentials",
+  "source": "https://y26bba.klef.in/slm/26BB1314E.html",
+  "status": "Proposed demo, PO and PSO pending",
+  "modules": [
+    "Business questions",
+    "SQL & Python",
+    "Dashboards",
+    "Functional KPIs",
+    "Data storytelling",
+    "Capstone"
+  ],
+  "nodes": [
+    {
+      "id": "F0",
+      "name": "Lists",
+      "group": "Python for Business",
+      "req": []
+    },
+    {
+      "id": "F1",
+      "name": "Functions",
+      "group": "Python for Business",
+      "req": [
+        "F0"
+      ]
+    },
+    {
+      "id": "F2",
+      "name": "DataFrames",
+      "group": "Python for Business",
+      "req": [
+        "F0"
+      ]
+    },
+    {
+      "id": "F3",
+      "name": "Primary keys",
+      "group": "Data Engineering",
+      "req": []
+    },
+    {
+      "id": "F4",
+      "name": "Foreign keys",
+      "group": "Data Engineering",
+      "req": [
+        "F3"
+      ]
+    },
+    {
+      "id": "F5",
+      "name": "Aggregation",
+      "group": "Data Engineering",
+      "req": []
+    },
+    {
+      "id": "F6",
+      "name": "Summary statistics",
+      "group": "Statistics and Probability",
+      "req": []
+    },
+    {
+      "id": "F7",
+      "name": "Rates",
+      "group": "Statistics and Probability",
+      "req": []
+    },
+    {
+      "id": "F8",
+      "name": "Experiments",
+      "group": "Statistics and Probability",
+      "req": []
+    },
+    {
+      "id": "W1.1",
+      "name": "CEO decisions",
+      "week": 1,
+      "module": 1,
+      "co": "CO1",
+      "btl": 3,
+      "req": [
+        "F1",
+        "F8"
+      ]
+    },
+    {
+      "id": "W1.2",
+      "name": "Issue trees",
+      "week": 1,
+      "module": 1,
+      "co": "CO1",
+      "btl": 3,
+      "req": [
+        "F1",
+        "F8"
+      ]
+    },
+    {
+      "id": "W1.3",
+      "name": "Testable hypotheses",
+      "week": 1,
+      "module": 1,
+      "co": "CO1",
+      "btl": 3,
+      "req": [
+        "F1",
+        "F8"
+      ]
+    },
+    {
+      "id": "W2.1",
+      "name": "Stakeholder interviews",
+      "week": 2,
+      "module": 1,
+      "co": "CO1",
+      "btl": 3,
+      "req": [
+        "F3",
+        "F7"
+      ]
+    },
+    {
+      "id": "W2.2",
+      "name": "Data specifications",
+      "week": 2,
+      "module": 1,
+      "co": "CO1",
+      "btl": 3,
+      "req": [
+        "F3",
+        "F7"
+      ]
+    },
+    {
+      "id": "W2.3",
+      "name": "Granularity",
+      "week": 2,
+      "module": 1,
+      "co": "CO1",
+      "btl": 3,
+      "req": [
+        "F3",
+        "F7"
+      ]
+    },
+    {
+      "id": "W2.4",
+      "name": "Decision thresholds",
+      "week": 2,
+      "module": 1,
+      "co": "CO1",
+      "btl": 3,
+      "req": [
+        "F3",
+        "F7"
+      ]
+    },
+    {
+      "id": "W3.1",
+      "name": "SQL joins",
+      "week": 3,
+      "module": 2,
+      "co": "CO2",
+      "btl": 3,
+      "req": [
+        "F4"
+      ]
+    },
+    {
+      "id": "W3.2",
+      "name": "CTEs",
+      "week": 3,
+      "module": 2,
+      "co": "CO2",
+      "btl": 3,
+      "req": [
+        "W3.1"
+      ]
+    },
+    {
+      "id": "W3.3",
+      "name": "Window functions",
+      "week": 3,
+      "module": 2,
+      "co": "CO2",
+      "btl": 3,
+      "req": [
+        "W3.2",
+        "F5"
+      ]
+    },
+    {
+      "id": "W4.1",
+      "name": "pandas merges",
+      "week": 4,
+      "module": 2,
+      "co": "CO2",
+      "btl": 3,
+      "req": [
+        "W3.1",
+        "F2"
+      ]
+    },
+    {
+      "id": "W4.2",
+      "name": "Quality checks",
+      "week": 4,
+      "module": 2,
+      "co": "CO2",
+      "btl": 3,
+      "req": [
+        "F2",
+        "F4"
+      ]
+    },
+    {
+      "id": "W4.3",
+      "name": "Warehouse connections",
+      "week": 4,
+      "module": 2,
+      "co": "CO2",
+      "btl": 3,
+      "req": [
+        "F2",
+        "F4"
+      ]
+    },
+    {
+      "id": "W5.1",
+      "name": "Chart choice",
+      "week": 5,
+      "module": 3,
+      "co": "CO3",
+      "btl": 4,
+      "req": [
+        "F6"
+      ]
+    },
+    {
+      "id": "W5.2",
+      "name": "Visual emphasis",
+      "week": 5,
+      "module": 3,
+      "co": "CO3",
+      "btl": 4,
+      "req": [
+        "F6"
+      ]
+    },
+    {
+      "id": "W5.3",
+      "name": "Tableau views",
+      "week": 5,
+      "module": 3,
+      "co": "CO3",
+      "btl": 4,
+      "req": [
+        "F6"
+      ]
+    },
+    {
+      "id": "W5.4",
+      "name": "Dashboard layout",
+      "week": 5,
+      "module": 3,
+      "co": "CO3",
+      "btl": 4,
+      "req": [
+        "F6"
+      ]
+    },
+    {
+      "id": "W6.1",
+      "name": "Drill-down",
+      "week": 6,
+      "module": 3,
+      "co": "CO3",
+      "btl": 4,
+      "req": [
+        "F3",
+        "F4"
+      ]
+    },
+    {
+      "id": "W6.2",
+      "name": "Power BI model",
+      "week": 6,
+      "module": 3,
+      "co": "CO3",
+      "btl": 4,
+      "req": [
+        "W3.1"
+      ]
+    },
+    {
+      "id": "W6.3",
+      "name": "Filter context",
+      "week": 6,
+      "module": 3,
+      "co": "CO3",
+      "btl": 4,
+      "req": [
+        "F3",
+        "F4"
+      ]
+    },
+    {
+      "id": "W7.1",
+      "name": "Financial ratios",
+      "week": 7,
+      "module": 4,
+      "co": "CO4",
+      "btl": 4,
+      "req": [
+        "F6",
+        "F7"
+      ]
+    },
+    {
+      "id": "W7.2",
+      "name": "Marketing funnel",
+      "week": 7,
+      "module": 4,
+      "co": "CO4",
+      "btl": 4,
+      "req": [
+        "F6",
+        "F7"
+      ]
+    },
+    {
+      "id": "W7.3",
+      "name": "Industry KPIs",
+      "week": 7,
+      "module": 4,
+      "co": "CO4",
+      "btl": 4,
+      "req": [
+        "F6",
+        "F7"
+      ]
+    },
+    {
+      "id": "W7.4",
+      "name": "Report extraction",
+      "week": 7,
+      "module": 4,
+      "co": "CO4",
+      "btl": 4,
+      "req": [
+        "F6",
+        "F7"
+      ]
+    },
+    {
+      "id": "W8.1",
+      "name": "Operations",
+      "week": 8,
+      "module": 4,
+      "co": "CO4",
+      "btl": 4,
+      "req": [
+        "F7"
+      ]
+    },
+    {
+      "id": "W8.2",
+      "name": "HR metrics",
+      "week": 8,
+      "module": 4,
+      "co": "CO4",
+      "btl": 4,
+      "req": [
+        "F7"
+      ]
+    },
+    {
+      "id": "W8.3",
+      "name": "ESG scorecards",
+      "week": 8,
+      "module": 4,
+      "co": "CO4",
+      "btl": 4,
+      "req": [
+        "F7"
+      ]
+    },
+    {
+      "id": "W9.1",
+      "name": "Observation vs insight",
+      "week": 9,
+      "module": 5,
+      "co": "CO5",
+      "btl": 5,
+      "req": [
+        "F6",
+        "F8"
+      ]
+    },
+    {
+      "id": "W9.2",
+      "name": "Business impact",
+      "week": 9,
+      "module": 5,
+      "co": "CO5",
+      "btl": 5,
+      "req": [
+        "F6",
+        "F8"
+      ]
+    },
+    {
+      "id": "W9.3",
+      "name": "Narrative evidence",
+      "week": 9,
+      "module": 5,
+      "co": "CO5",
+      "btl": 5,
+      "req": [
+        "F6",
+        "F8"
+      ]
+    },
+    {
+      "id": "W10.1",
+      "name": "Slide sequence",
+      "week": 10,
+      "module": 5,
+      "co": "CO5",
+      "btl": 5,
+      "req": [
+        "F8"
+      ]
+    },
+    {
+      "id": "W10.2",
+      "name": "One-page memo",
+      "week": 10,
+      "module": 5,
+      "co": "CO5",
+      "btl": 5,
+      "req": [
+        "F8"
+      ]
+    },
+    {
+      "id": "W10.3",
+      "name": "Recommendations",
+      "week": 10,
+      "module": 5,
+      "co": "CO5",
+      "btl": 5,
+      "req": [
+        "F8"
+      ]
+    },
+    {
+      "id": "W10.4",
+      "name": "Peer critique",
+      "week": 10,
+      "module": 5,
+      "co": "CO5",
+      "btl": 5,
+      "req": [
+        "F8"
+      ]
+    },
+    {
+      "id": "W11.1",
+      "name": "Reconciliation",
+      "week": 11,
+      "module": 6,
+      "co": "CO6",
+      "btl": 5,
+      "req": [
+        "W4.2",
+        "W3.1"
+      ]
+    },
+    {
+      "id": "W11.2",
+      "name": "Documentation",
+      "week": 11,
+      "module": 6,
+      "co": "CO6",
+      "btl": 5,
+      "req": [
+        "F2",
+        "F4",
+        "F5"
+      ]
+    },
+    {
+      "id": "W11.3",
+      "name": "Executive memo",
+      "week": 11,
+      "module": 6,
+      "co": "CO6",
+      "btl": 5,
+      "req": [
+        "F2",
+        "F4",
+        "F5"
+      ]
+    },
+    {
+      "id": "W12.1",
+      "name": "Panel defence",
+      "week": 12,
+      "module": 6,
+      "co": "CO6",
+      "btl": 5,
+      "req": [
+        "F8"
+      ]
+    },
+    {
+      "id": "W12.2",
+      "name": "Revision",
+      "week": 12,
+      "module": 6,
+      "co": "CO6",
+      "btl": 5,
+      "req": [
+        "F8"
+      ]
+    }
+  ]
+}
