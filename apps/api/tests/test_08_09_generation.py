@@ -113,7 +113,7 @@ def _live(db, monkeypatch, t, cap=10_000_000):
     monkeypatch.setattr(settings, "gemini_api_key", "x")
     calls = []
 
-    def fake(system, user, max_output):
+    def fake(key, model, system, user, max_output):
         calls.append(1)
         return ('{"sections": [], "missing_support": ["fake"]}', {"input": 1000, "cached": 0, "output": 500}, f"resp-{len(calls)}")
 

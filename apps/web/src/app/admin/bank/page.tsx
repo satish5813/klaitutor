@@ -1,5 +1,6 @@
 "use client";
 import { Suspense, useState } from "react";
+import { AiMeter } from "@/components/ai-meter";
 import { AdminShell } from "@/components/shell";
 import { Badge, Button, Card, Empty, ErrorState, Loading, PageHeader, inputCls } from "@/components/ui";
 import { VersionPicker } from "@/components/version-picker";
@@ -94,6 +95,7 @@ function Items({ versionId }: { versionId: string }) {
           <select aria-label="Filter by mode" className={`${inputCls} max-w-36`} value={filter.mode} onChange={(e) => setFilter({ ...filter, mode: e.target.value })}><option value="">Practice + tests</option><option value="practice">Practice</option><option value="controlled">Controlled tests</option></select>
           <Button size="sm" variant="primary" onClick={() => { setCreating(true); setSel(undefined); }}>New item</Button>
           <Button size="sm" variant="ghost" onClick={async () => { setGen({}); try { const r = await call<{ created: Item[]; rejected: unknown[] }>("POST", `/api/v1/versions/${versionId}/items/generate`, { knowledge_id: filter.node || "W3.1", count: 3 }); setGen({ msg: `${r.created.length} model drafts saved for review; ${r.rejected.length} rejected by validators.` }); q.reload(); } catch (x) { setGen({ err: x as ApiErr }); } }}>Draft with AI</Button>
+          <AiMeter template="bank" />
         </div>
         {gen.msg && <p role="status" className="mt-2 text-sm text-teal">{gen.msg}</p>}
         {gen.err && <div className="mt-2"><ErrorState error={gen.err} /></div>}

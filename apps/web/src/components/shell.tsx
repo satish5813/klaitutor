@@ -16,27 +16,30 @@ const STUDENT_NAV = [
   { href: "/revise", label: "Revise", icon: "↻" },
 ];
 
-const ADMIN_NAV = [
-  { href: "/admin", label: "Overview", roles: ["admin", "coordinator", "auditor"] },
-  { href: "/admin/people", label: "People", roles: ["admin", "coordinator", "auditor"] },
-  { href: "/admin/directory", label: "Students & classes", roles: ["admin", "coordinator", "auditor"] },
-  { href: "/admin/courses/new", label: "New course", roles: ["admin", "coordinator"] },
-  { href: "/admin/graph", label: "Knowledge graph", roles: ["admin", "coordinator", "faculty"] },
-  { href: "/admin/outcomes", label: "Outcomes", roles: ["admin", "coordinator", "faculty"] },
-  { href: "/admin/build", label: "Generation", roles: ["admin", "coordinator"] },
-  { href: "/admin/models", label: "Models & usage", roles: ["admin"] },
-  { href: "/admin/material", label: "Material", roles: ["admin", "coordinator", "faculty"] },
-  { href: "/admin/studio", label: "Slide studio", roles: ["admin", "coordinator", "faculty"] },
-  { href: "/admin/bank", label: "Question bank", roles: ["admin", "coordinator", "faculty"] },
-  { href: "/admin/review", label: "Release review", roles: ["admin", "coordinator", "faculty"] },
-  { href: "/admin/proctoring", label: "Proctoring", roles: ["admin"] },
-  { href: "/admin/costs", label: "Costs", roles: ["admin", "coordinator", "auditor"] },
-  { href: "/management", label: "Management", roles: ["admin", "coordinator", "auditor"] },
-  { href: "/integrations/erp/preview", label: "ERP sync", roles: ["admin", "coordinator", "auditor"] },
-  { href: "/faculty", label: "Faculty desk", roles: ["faculty", "coordinator", "admin"] },
-  { href: "/faculty/grading", label: "Grading", roles: ["faculty", "coordinator", "admin", "auditor"] },
-  { href: "/faculty/incidents", label: "Session reviews", roles: ["faculty", "coordinator", "admin", "auditor"] },
-  { href: "/reports/attainment", label: "Attainment", roles: ["faculty", "coordinator", "admin", "auditor"] },
+type NavLink = { href: string; label: string; roles: string[] };
+type NavItem = NavLink & { match: RegExp; children?: NavLink[] };
+const STAFF = ["admin", "coordinator", "faculty", "auditor"];
+const OFFICE = ["admin", "coordinator", "auditor"];
+/** Six places, in the order work happens. A section's own pages show under it while you are in it. */
+const ADMIN_NAV: NavItem[] = [
+  { href: "/admin", label: "Home", roles: STAFF, match: /^\/admin$/ },
+  { href: "/admin/courses", label: "Courses", roles: STAFF, match: /^\/admin\/(courses|outcomes|graph|build|material|studio|bank|review|sources)/ },
+  { href: "/admin/directory", label: "People & classes", roles: OFFICE, match: /^\/admin\/(directory|people)/, children: [
+    { href: "/admin/directory", label: "Students & classes", roles: OFFICE },
+    { href: "/admin/people", label: "People & roles", roles: OFFICE }] },
+  { href: "/faculty", label: "Teaching", roles: STAFF, match: /^\/faculty/, children: [
+    { href: "/faculty", label: "Faculty desk", roles: ["faculty", "coordinator", "admin"] },
+    { href: "/faculty/grading", label: "Grading", roles: STAFF },
+    { href: "/faculty/incidents", label: "Session reviews", roles: STAFF }] },
+  { href: "/reports/attainment", label: "Reports", roles: STAFF, match: /^\/(reports|management|admin\/costs)/, children: [
+    { href: "/reports/attainment", label: "Attainment", roles: STAFF },
+    { href: "/management", label: "Management", roles: OFFICE },
+    { href: "/admin/costs", label: "Costs", roles: OFFICE }] },
+  { href: "/admin/settings", label: "Settings", roles: OFFICE, match: /^\/(admin\/(settings|models|proctoring)|integrations)/, children: [
+    { href: "/admin/settings", label: "AI setup", roles: OFFICE },
+    { href: "/admin/models", label: "Models & usage", roles: ["admin"] },
+    { href: "/admin/proctoring", label: "Proctoring", roles: ["admin"] },
+    { href: "/integrations/erp/preview", label: "ERP sync", roles: OFFICE }] },
 ];
 
 function LangSwitch() {
@@ -149,13 +152,27 @@ export function AdminShell({ children }: { children: ReactNode }) {
           <nav aria-label="Staff">
             <ul className="flex gap-1 overflow-x-auto px-2 pb-3 md:flex-col md:overflow-visible">
               {ADMIN_NAV.filter((n) => hasRole(me, ...n.roles)).map((n) => {
-                const on = n.href === "/admin" || n.href === "/faculty" ? path === n.href : path.startsWith(n.href);
+                const on = n.match.test(path);
+                const kids = on ? (n.children ?? []).filter((c) => hasRole(me, ...c.roles)) : [];
                 return (
                   <li key={n.href} className="shrink-0">
-                    <Link href={n.href} aria-current={on ? "page" : undefined}
+                    <Link href={n.href} aria-current={on && !kids.length ? "page" : undefined}
                       className={`block rounded-lg px-3 py-2 text-sm ${on ? "bg-white/15 font-semibold" : "text-white/80 hover:bg-white/10"}`}>
                       {n.label}
                     </Link>
+                    {kids.length > 1 && (
+                      <ul className="flex gap-1 md:mt-1 md:flex-col md:pl-3">
+                        {kids.map((c) => {
+                          const here = c.href === "/faculty" ? path === c.href : path.startsWith(c.href);
+                          return (
+                            <li key={c.href} className="shrink-0">
+                              <Link href={c.href} aria-current={here ? "page" : undefined}
+                                className={`block rounded-lg px-3 py-1.5 text-sm ${here ? "text-white underline underline-offset-4" : "text-white/70 hover:text-white"}`}>{c.label}</Link>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
                   </li>
                 );
               })}

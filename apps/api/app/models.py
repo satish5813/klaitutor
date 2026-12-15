@@ -808,3 +808,17 @@ class ErpSync(Base, Tenanted):
     counts: Mapped[dict] = mapped_column(default=dict)
     conflicts: Mapped[list] = mapped_column(default=list)
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("app_user.id"))
+
+
+class AiSetting(Base, Tenanted):
+    """Per-institution AI settings entered on the Settings screen. Keys are encrypted (app.aiconfig); never returned."""
+    __tablename__ = "ai_setting"
+    __table_args__ = (UniqueConstraint("tenant_id"),)
+    mode: Mapped[str] = mapped_column(String(10), default="off")  # off|fixture|live
+    gemini_model: Mapped[str | None] = mapped_column(String(120))
+    gemini_key: Mapped[str | None] = mapped_column(Text)  # ciphertext
+    openai_model: Mapped[str | None] = mapped_column(String(120))
+    openai_key: Mapped[str | None] = mapped_column(Text)  # ciphertext
+    hints: Mapped[dict] = mapped_column(default=dict)  # provider -> last 4 characters of the key, for recognition only
+    last_test: Mapped[dict] = mapped_column(default=dict)
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id"))

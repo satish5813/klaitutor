@@ -12,8 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import extraction, gateway, runner, storage, verify
-from app.config import settings
+from app import aiconfig, extraction, gateway, runner, storage, verify
 from app.db import get_db
 from app.errors import ApiError, not_found
 from app.models import Assignment, CourseVersion, Grade, Offering, Rubric, Run, Submission, User
@@ -138,7 +137,8 @@ def get_assignment(assignment_id: uuid.UUID, offering_id: uuid.UUID, db: Session
     last = subs[-1] if subs else None
     can_revise = bool(last and last.status in ("returned", "graded") and last.revision <= a.max_revisions)
     return {"id": str(a.id), "title": a.title, "kind": a.kind, "brief": a.brief, "node_ids": a.node_ids, "criteria": _criteria(db, a),
-            "settings": {k: a.settings.get(k) for k in ("ai_feedback", "viva", "file_types", "max_files")} | {"ai_on": settings.ai_mode != "off"},
+            "settings": {k: a.settings.get(k) for k in ("ai_feedback", "viva", "file_types", "max_files")}
+            | {"ai_on": aiconfig.get(db, p.tenant_id).mode != "off"},
             "max_revisions": a.max_revisions, "is_demo": a.is_demo, "tasks": [_task_view(t, False) for t in a.lab.get("tasks", [])],
             "runner": runner.status() if a.kind == "lab" else None, "submissions": [_sub_view(db, s) for s in subs], "can_revise": can_revise}
 

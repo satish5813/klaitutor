@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { Suspense, useState } from "react";
+import { MindMap } from "@/components/alternatives";
 import { type Lesson, LessonView } from "@/components/lesson-view";
 import { AdminShell } from "@/components/shell";
 import { Badge, Button, Card, Empty, ErrorState, Loading, PageHeader, inputCls } from "@/components/ui";
@@ -36,7 +37,9 @@ function DetailPanel({ id, type, frozen, onDecided }: { id: string; type: string
       {d.diff.length > 0 && <section><h3 className="text-xs font-bold uppercase text-teal">Changes since previous revision</h3>
         <pre className="mt-1 max-h-60 overflow-auto rounded-lg bg-white p-2 text-xs">{d.diff.map((l, i) => <div key={i} className={l.startsWith("+") ? "bg-green-50 text-green-800" : l.startsWith("-") ? "bg-red-50 text-red-800" : "text-muted"}>{l}</div>)}</pre></section>}
       <section><h3 className="text-xs font-bold uppercase text-teal">Draft</h3>
-        {d.kind === "lesson" ? <div className="mt-2 rounded-xl border border-line bg-white p-4"><LessonView lesson={d.content as Lesson} /></div> : <pre className="mt-1 max-h-72 overflow-auto rounded-lg bg-canvas p-2 text-xs">{JSON.stringify(d.content, null, 2)}</pre>}</section>
+        {d.kind === "lesson" ? <div className="mt-2 rounded-xl border border-line bg-white p-4"><LessonView lesson={d.content as Lesson} /></div>
+          : d.kind === "mindmap" && Array.isArray(d.content.branches) ? <div className="mt-2"><MindMap content={{ center: String(d.content.central ?? ""), branches: (d.content.branches as { label: string; points: string[] }[]).map((b) => ({ label: b.label, children: b.points })), title: "" }} /></div>
+          : <pre className="mt-1 max-h-72 overflow-auto rounded-lg bg-canvas p-2 text-xs">{JSON.stringify(d.content, null, 2)}</pre>}</section>
       <section><h3 className="text-xs font-bold uppercase text-teal">Reviewer comments</h3>
         {d.comments.length ? <ol className="mt-1 space-y-1 text-sm">{d.comments.map((c, i) => <li key={i}><b>{c.decision}</b> on rev {c.revision} · {ist(c.at)}{c.comment ? ` — ${c.comment}` : ""}</li>)}</ol> : <p className="text-sm text-muted">None yet.</p>}</section>
       {!frozen && <section>

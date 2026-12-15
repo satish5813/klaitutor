@@ -75,6 +75,25 @@ test("staff: faculty desk, class evidence and attainment", async ({ page }) => {
   await a11y(page);
 });
 
+test("admin: six-item menu, course steps and AI setup", async ({ page }) => {
+  await login(page, "admin@demo.example.org");
+  await page.goto("/admin");
+  const nav = page.getByRole("navigation", { name: "Staff" });
+  await expect(nav.getByRole("link")).toHaveText(["Home", "Courses", "People & classes", "Teaching", "Reports", "Settings"]);
+  await a11y(page);
+  await nav.getByRole("link", { name: "Courses" }).click();
+  await page.getByRole("link", { name: /26BB1314E/ }).first().click();
+  await expect(page.getByText(/of 6 steps done/)).toBeVisible();
+  await a11y(page);
+  await page.getByRole("link", { name: /Outcomes \(CO \/ PO, levels\)/ }).first().click();
+  await expect(page.getByRole("heading", { name: "CO / PO mapping" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Course steps" }).locator("[aria-current=step]")).toContainText("Outcomes");
+  await page.goto("/admin/settings");
+  await expect(page.getByRole("heading", { name: "AI setup" })).toBeVisible();
+  await expect(page.getByRole("radio", { name: /Off/ })).toBeVisible();
+  await a11y(page);
+});
+
 test("admin: costs, management and ERP preview pages", async ({ page }) => {
   await login(page, "admin@demo.example.org");
   for (const [path, heading] of [["/admin/costs", "Costs and budgets"], ["/management", "Spending, workload and retention"], ["/integrations/erp/preview", "ERP sync preview"]]) {

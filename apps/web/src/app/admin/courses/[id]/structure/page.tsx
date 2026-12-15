@@ -1,7 +1,10 @@
 "use client";
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useParams, useSearchParams } from "next/navigation";
+import { Suspense, useMemo, useState } from "react";
+import { AiReading } from "@/components/ai-reading";
+import { CourseSteps } from "@/components/course-steps";
+import { SourceUpload } from "@/components/source-upload";
 import { AdminShell } from "@/components/shell";
 import { Badge, Button, Card, Dialog, ErrorState, Field, inputCls, Loading, PageHeader } from "@/components/ui";
 import { ApiErr, call } from "@/lib/api";
@@ -12,11 +15,16 @@ type ParseResult = { concepts: number; modules: number; weeks: number; outcomes:
   ambiguous_blocks: { page: number; excerpt: string }[]; skipped_sources: { filename: string; status: string }[] };
 type Outline = { version: { id: string; status: string; label: string }; nodes: KNode[]; counts: Record<string, number>; pending: number; inferred: number };
 
-export default function Structure() {
+export default function StructurePage() {
+  return <Suspense><Structure /></Suspense>;
+}
+
+function Structure() {
   const { id } = useParams<{ id: string }>();
+  const params = useSearchParams();
   const course = useQuery(`course:${id}`, () => call<Course>("GET", `/api/v1/courses/${id}`));
   const [vid, setVid] = useState<string>();
-  const versionId = vid ?? course.data?.versions.at(-1)?.id;
+  const versionId = vid ?? params.get("version") ?? course.data?.versions.at(-1)?.id;
   const outline = useQuery(versionId ? `outline:${versionId}` : null, () => call<Outline>("GET", `/api/v1/versions/${versionId}/outline`));
   const sources = useQuery(`sources:${id}`, () => call<Source[]>("GET", `/api/v1/courses/${id}/sources`));
   const [edits, setEdits] = useState<Record<string, Partial<KNode>>>({});
@@ -81,6 +89,14 @@ export default function Structure() {
           {!draft && <Button onClick={() => run(() => call("POST", `/api/v1/courses/${id}/versions`), "New draft created.").then(course.reload)}>New draft version</Button>}
         </div>
       </PageHeader>
+      {course.data && versionId && <CourseSteps courseId={id} courseCode={course.data.code} versionId={versionId} />}
+      {course.data && (
+        <details className="mb-4 rounded-2xl border border-line bg-surface p-4" open={sources.data !== undefined && !sources.data.length}>
+          <summary className="cursor-pointer font-bold">Course files · {sources.data?.length ?? 0}</summary>
+          <div className="mt-3"><SourceUpload courseId={id} courseCode={course.data.code} sources={sources.data ?? []} onAdded={() => sources.reload()} /></div>
+        </details>
+      )}
+      {versionId && outline.data && <AiReading key={versionId} versionId={versionId} canWrite={draft} onApplied={() => outline.reload()} />}
       {(course.loading || outline.loading) && <Loading />}
       {(course.error || outline.error) && <ErrorState error={course.error ?? outline.error} onRetry={() => { course.reload(); outline.reload(); }} />}
       {err && <div className="mb-3"><ErrorState error={err} /></div>}

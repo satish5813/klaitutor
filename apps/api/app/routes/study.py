@@ -60,8 +60,17 @@ def node_assets(node_id: str, offering_id: uuid.UUID, language: str = "en", db: 
         "slides": {"language": deck_lang, "fallback": deck_lang != language,
                    "items": [{"id": str(a.id), "n": a.content.get("n"), "title": a.content.get("title", ""), "elements": slides.layout(a.content)["elements"],
                               "notes": a.content.get("speakerNotes", ""), "tts": tts.get(a.key, a.content.get("speakerNotes", ""))} for a in deck]},
-        "alternatives": [{"id": str(a.id), "method": a.method, "content": _public(a.content)} for a in alts],
+        "alternatives": [{"id": str(a.id), "method": a.method, "content": _public(a.content)} for a in alts] + _mindmap(rows, alts, language, node.name),
     }
+
+
+def _mindmap(rows: list[Asset], alts: list[Asset], language: str, name: str) -> list[dict]:
+    """A built mind map (approved) shown as the Mind map format, unless a hand-made one exists."""
+    if any(a.method == "mindmap" for a in alts):
+        return []
+    maps = sorted((a for a in rows if a.kind == "mindmap" and a.content.get("branches")), key=lambda a: a.language != language)
+    return [{"id": str(a.id), "method": "mindmap", "content": {"title": "Mind map", "center": a.content.get("central") or name,
+             "branches": [{"label": b["label"], "children": b.get("points", [])} for b in a.content["branches"]]}} for a in maps[:1]]
 
 
 class PositionIn(BaseModel):

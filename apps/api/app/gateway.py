@@ -4,6 +4,7 @@ Modes: off (no calls, raises AiUnavailable), fixture (deterministic local output
 live (Gemini primary, optional OpenAI reviewer) — only with keys, model ids, dated prices and a budget.
 """
 import html
+import itertools
 import json
 import time
 import uuid
@@ -16,7 +17,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import budget
+from app import aiconfig, budget
 from app.config import settings
 from app.models import ModelUsage, ProviderPrice
 from app.prompts import SYSTEM_RULES, SYSTEM_RULES_VERSION, TEMPLATES
@@ -104,6 +105,22 @@ def _fixture(template: str, inputs: dict, spans: list[dict]) -> str:
                                       "bloom_rationale": "recall", "difficulty": 1, "solution": "Option A restates the approved definition.",
                                       "rubric": [], "options": ["Restates the approved definition", "Contradicts the notes", "Unrelated claim"],
                                       "key": [0], "distractor_reasons": ["contradiction", "irrelevant"], "misconception_ids": [], "citations": ids[:1]}]})
+    if template == "mindmap":
+        return json.dumps({"central": str(node), "branches": [{"label": lab, "points": [f"[sample] {lab.lower()} of {node}"], "citations": ids[:1]}
+                                                              for lab in ("What it is", "Why it matters", "How to use it", "Common mistake")]})
+    if template == "intake":
+        topics = inputs.get("existing_topics") or []
+        cos = inputs.get("existing_outcomes") or []
+        return json.dumps({
+            "outcomes": [{"code": o["code"], "text": o.get("text") or "", "btl": o.get("btl"), "citations": ids[:1]} for o in cos],
+            "programme_outcomes": [], "co_po": [],
+            "topics": [{"id": t["id"], "name": t["name"], "module": t.get("module"), "co": t.get("co") or (cos[0]["code"] if cos else None),
+                        "btl": t.get("btl") or 2, "citations": ids[:1]} for t in topics],
+            "prerequisites": [{"before": a["id"], "after": b["id"], "reason": "[sample] listed earlier in the outline", "citations": ids[:1]}
+                              for a, b in itertools.pairwise(topics[:4])],
+            "prerequisite_courses": [{"name": "[sample] Foundations", "code": None, "concepts": ["[sample] basic term 1", "[sample] basic term 2"],
+                                      "needed_by": [t["id"] for t in topics[:1]], "reason": "[sample] not read by AI", "citations": ids[:1]}],
+            "gaps": ["Sample drafts mode: these proposals were not read by AI."]})
     if template == "map":
         return json.dumps({"nodes": [], "edges": [], "pending": ["fixture mode: staff must map"], "citations": ids[:1]})
     return json.dumps({"course": {}, "prerequisites": [], "outline": [], "contradictions": []})
@@ -122,10 +139,9 @@ def _rate_ok(provider: str, rpm: int = 30) -> None:
     _last_call[provider] = [*calls, now]
 
 
-def _gemini(system: str, user: str, max_output: int) -> tuple[str, dict, str]:
-    key, model = settings.gemini_api_key, settings.gemini_model
+def _gemini(key: str, model: str, system: str, user: str, max_output: int) -> tuple[str, dict, str]:
     r = httpx.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                   headers={"x-goog-api-key": key.get_secret_value()}, timeout=settings.model_timeout_s,
+                   headers={"x-goog-api-key": key}, timeout=settings.model_timeout_s,
                    json={"systemInstruction": {"parts": [{"text": system}]}, "contents": [{"role": "user", "parts": [{"text": user}]}],
                          "generationConfig": {"responseMimeType": "application/json", "maxOutputTokens": max_output, "temperature": 0.2}})
     r.raise_for_status()
@@ -137,10 +153,10 @@ def _gemini(system: str, user: str, max_output: int) -> tuple[str, dict, str]:
     return text, usage, j.get("responseId") or f"gemini-{uuid.uuid4()}"
 
 
-def _openai(system: str, user: str, max_output: int) -> tuple[str, dict, str]:
+def _openai(key: str, model: str, system: str, user: str, max_output: int) -> tuple[str, dict, str]:
     r = httpx.post("https://api.openai.com/v1/chat/completions", timeout=settings.model_timeout_s,
-                   headers={"authorization": f"Bearer {settings.openai_api_key.get_secret_value()}"},
-                   json={"model": settings.openai_model, "max_completion_tokens": max_output, "response_format": {"type": "json_object"},
+                   headers={"authorization": f"Bearer {key}"},
+                   json={"model": model, "max_completion_tokens": max_output, "response_format": {"type": "json_object"},
                          "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]})
     r.raise_for_status()
     j = r.json()
@@ -166,15 +182,41 @@ def cost(p: dict[str, ProviderPrice], usage: dict) -> Decimal:
             + Decimal(usage.get("output", 0)) * p["output_token"].paise_per_unit)
 
 
-def live_status() -> dict:
-    return {"mode": settings.ai_mode,
-            "gemini": "configured" if settings.gemini_api_key and settings.gemini_model else "not configured",
-            "openai_reviewer": "configured" if settings.openai_api_key and settings.openai_model else "not configured"}
+EST_TOKENS = {"write": (3000, 6000), "slides": (4000, 6000), "mindmap": (2500, 1200), "bank": (3000, 5000), "doubts": (2500, 1200),
+              "intake": (0, 10000)}  # (input, output) planning estimates per call; intake input is counted from the pages
+
+
+def estimate(db: Session, tenant_id, template: str, calls: int = 1, input_tokens: int | None = None) -> dict:
+    """The meter before a run: tokens and rupees (paise) for `calls` calls of `template` at the dated price.
+    Off and Sample drafts cost nothing. Without a dated price the cost is unknown and a live call would be refused."""
+    i, o = EST_TOKENS.get(template, (3000, 3000))
+    tokens = {"input": input_tokens if input_tokens is not None else i * calls, "output": o * calls}
+    c = aiconfig.get(db, tenant_id)
+    out = {"template": template, "calls": calls, "tokens": tokens, "ai_mode": c.mode, "cost_paise": "0", "note": ""}
+    if c.mode == "off":
+        out["note"] = "AI is off: no model call, no cost."
+    elif c.mode == "fixture":
+        out["note"] = "Sample drafts: no AI, no network, no cost."
+    else:
+        p = prices(db, tenant_id, "gemini", c.gemini_model or "")
+        if "input_token" in p and "output_token" in p:
+            out["cost_paise"] = str(cost(p, tokens).quantize(Decimal("0.0001")))
+        else:
+            out["cost_paise"], out["note"] = None, "No dated Gemini price: set it in Settings → AI setup. Live calls are refused until then."
+    return out
+
+
+def live_status(db: Session, tenant_id) -> dict:
+    c = aiconfig.get(db, tenant_id)
+    return {"mode": c.mode,
+            "gemini": "configured" if c.gemini_key and c.gemini_model else "not configured",
+            "openai_reviewer": "configured" if c.openai_key and c.openai_model else "not configured"}
 
 
 def generate(db: Session, *, tenant_id, template: str, inputs: dict, spans: list[dict], purpose: str, course_id=None,
              job_id=None, idempotency_key: str | None = None, reviewer: bool = False, user_id=None) -> GenResult:
-    if settings.ai_mode == "off":
+    c = aiconfig.get(db, tenant_id)
+    if c.mode == "off":
         raise AiUnavailable("AI services are turned off")
     if template not in TEMPLATES:
         raise ValueError("unknown template")
@@ -182,13 +224,13 @@ def generate(db: Session, *, tenant_id, template: str, inputs: dict, spans: list
     system, user = build_prompt(template, inputs, spans)
     span_ids = {str(s["id"]) for s in spans}
     started = time.monotonic()
-    if settings.ai_mode == "fixture":
+    if c.mode == "fixture":
         raw, usage, req_id, provider, model, cost_paise, res = _fixture(template, inputs, spans), {}, f"fixture-{uuid.uuid4()}", \
             "fixture", "fixture", Decimal(0), None
     else:
         provider = "openai" if reviewer else "gemini"
-        model = settings.openai_model if reviewer else settings.gemini_model
-        if not model or not (settings.openai_api_key if reviewer else settings.gemini_api_key):
+        model, key = (c.openai_model, c.openai_key) if reviewer else (c.gemini_model, c.gemini_key)
+        if not model or not key:
             raise AiUnavailable(f"{provider} is not configured")
         p = prices(db, tenant_id, provider, model)
         if "input_token" not in p or "output_token" not in p:
@@ -209,7 +251,7 @@ def generate(db: Session, *, tenant_id, template: str, inputs: dict, spans: list
         raw = None
         for attempt in range(settings.model_max_retries + 1):
             try:
-                raw, usage, req_id = call(system, user, t["max_output"])
+                raw, usage, req_id = call(key, model, system, user, t["max_output"])
                 break
             except httpx.TimeoutException:
                 budget.mark_unknown(res)

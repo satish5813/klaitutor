@@ -492,6 +492,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/versions/{version_id}/steps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Version Steps
+         * @description The six course steps with done / to do and the next action, for the course page and Home.
+         */
+        get: operations["version_steps_api_v1_versions__version_id__steps_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses/{course_id}": {
         parameters: {
             query?: never;
@@ -1004,6 +1024,133 @@ export interface paths {
         get: operations["asset_versions_api_v1_assets__asset_id__versions_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ai Settings */
+        get: operations["ai_settings_api_v1_admin_ai_get"];
+        /** Save Ai */
+        put: operations["save_ai_api_v1_admin_ai_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test Ai */
+        post: operations["test_ai_api_v1_admin_ai_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ai Estimate
+         * @description Meter before any AI action: tokens and ₹ at the dated price; zero when AI is off or in sample mode.
+         */
+        post: operations["ai_estimate_api_v1_admin_ai_estimate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/ai-spend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ai Spend */
+        get: operations["ai_spend_api_v1_courses__course_id__ai_spend_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/versions/{version_id}/ai-read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ai Read Get */
+        get: operations["ai_read_get_api_v1_versions__version_id__ai_read_get"];
+        put?: never;
+        /** Ai Read */
+        post: operations["ai_read_api_v1_versions__version_id__ai_read_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/versions/{version_id}/ai-read/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ai Read Apply */
+        post: operations["ai_read_apply_api_v1_versions__version_id__ai_read_apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/price": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ai Price
+         * @description Dated Gemini price for the chosen model, entered as ₹ per million tokens (stored as paise per token).
+         */
+        post: operations["ai_price_api_v1_admin_ai_price_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2930,6 +3077,29 @@ export interface components {
              */
             note: string;
         };
+        /** AiIn */
+        AiIn: {
+            /** Mode */
+            mode?: string | null;
+            /** Gemini Model */
+            gemini_model?: string | null;
+            /** Gemini Key */
+            gemini_key?: string | null;
+            /** Openai Model */
+            openai_model?: string | null;
+            /** Openai Key */
+            openai_key?: string | null;
+            /** Clear */
+            clear?: string[];
+        };
+        /** AiTestIn */
+        AiTestIn: {
+            /**
+             * Provider
+             * @default gemini
+             */
+            provider: string;
+        };
         /** AnnotationIn */
         AnnotationIn: {
             /** Criterion */
@@ -2965,6 +3135,11 @@ export interface components {
         AppealIn: {
             /** Text */
             text: string;
+        };
+        /** ApplyIn */
+        ApplyIn: {
+            /** Parts */
+            parts: string[];
         };
         /** AskIn */
         AskIn: {
@@ -3170,6 +3345,11 @@ export interface components {
             depth: string;
             /** Formats */
             formats?: string[];
+            /**
+             * Prerequisites
+             * @default false
+             */
+            prerequisites: boolean;
             /** Budget Paise */
             budget_paise?: number | null;
         };
@@ -3390,6 +3570,15 @@ export interface components {
         FollowIn: {
             /** Text */
             text: string;
+        };
+        /** GeminiPriceIn */
+        GeminiPriceIn: {
+            /** Input Rupees Per Million */
+            input_rupees_per_million: number | string;
+            /** Output Rupees Per Million */
+            output_rupees_per_million: number | string;
+            /** Source */
+            source: string;
         };
         /** GenIn */
         GenIn: {
@@ -3669,6 +3858,16 @@ export interface components {
             /** Remove */
             remove: string;
         };
+        /** MeterIn */
+        MeterIn: {
+            /** Template */
+            template: string;
+            /**
+             * Calls
+             * @default 1
+             */
+            calls: number;
+        };
         /** NodeIn */
         NodeIn: {
             /** Id */
@@ -3885,9 +4084,7 @@ export interface components {
             /** Active */
             active: boolean;
             /** Roles */
-            roles: {
-                [key: string]: unknown;
-            }[];
+            roles: components["schemas"]["RoleRef"][];
             /** Enrollments */
             enrollments: string[];
             /**
@@ -4044,6 +4241,15 @@ export interface components {
         };
         /** RoleOut */
         RoleOut: {
+            /** Role */
+            role: string;
+            /** Offering Id */
+            offering_id?: string | null;
+            /** Cohort Id */
+            cohort_id?: string | null;
+        };
+        /** RoleRef */
+        RoleRef: {
             /** Role */
             role: string;
             /** Offering Id */
@@ -5261,6 +5467,37 @@ export interface operations {
             };
         };
     };
+    version_steps_api_v1_versions__version_id__steps_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_course_api_v1_courses__course_id__get: {
         parameters: {
             query?: never;
@@ -6354,6 +6591,286 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ai_settings_api_v1_admin_ai_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    save_ai_api_v1_admin_ai_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_ai_api_v1_admin_ai_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiTestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ai_estimate_api_v1_admin_ai_estimate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MeterIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ai_spend_api_v1_courses__course_id__ai_spend_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ai_read_get_api_v1_versions__version_id__ai_read_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ai_read_api_v1_versions__version_id__ai_read_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ai_read_apply_api_v1_versions__version_id__ai_read_apply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ai_price_api_v1_admin_ai_price_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GeminiPriceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };

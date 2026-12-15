@@ -7,14 +7,25 @@ from decimal import Decimal
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app import assets, gateway, jobs
-from app.config import settings
-from app.models import (Asset, Build, BudgetReservation, Course, CourseVersion, Job, KnowledgeNode, ModelUsage, SourceDocument,
-                        SourcePage)
+from app import aiconfig, assets, gateway, graph, jobs
+from app.models import (Asset, Build, BudgetReservation, Course, CourseVersion, Job, KnowledgeEdge, KnowledgeNode, ModelUsage,
+                        SourceDocument, SourcePage)
 from app.prompts import SYSTEM_RULES_VERSION, TEMPLATES
 
-FORMATS = ("lesson", "slides")
-EST_TOKENS = {"write": (3000, 6000), "slides": (4000, 6000)}  # (input, output) planning estimates per node
+FORMATS = ("lesson", "slides", "mindmap")
+TEMPLATE = {"lesson": "write", "slides": "slides", "mindmap": "mindmap"}
+KIND = {"write": "lesson", "slides": "slide_deck", "mindmap": "mindmap"}
+EST_TOKENS = gateway.EST_TOKENS
+BTL = {1: "Remember", 2: "Understand", 3: "Apply", 4: "Analyse", 5: "Evaluate", 6: "Create"}
+
+
+def with_prerequisites(db: Session, v: CourseVersion, node_ids: list[str]) -> list[str]:
+    """The chosen topics plus every topic they need first (prerequisite links, including earlier-course foundations),
+    foundations first, so prerequisite material is prepared with the topic."""
+    edges = [{"source_id": e.source_id, "target_id": e.target_id, "type": e.type}
+             for e in db.scalars(select(KnowledgeEdge).where(KnowledgeEdge.version_id == v.id, KnowledgeEdge.type == "requires"))]
+    need = [a for n in node_ids for a in reversed(graph.ancestors(edges, n))]  # deepest foundation first
+    return list(dict.fromkeys([*need, *node_ids]))
 
 
 STOP = {"and", "the", "for", "with", "from", "into", "what", "when", "how", "why", "use", "using", "data", "vs", "its", "their", "your"}
@@ -88,26 +99,29 @@ def lesson_skeleton(node: KnowledgeNode, spans: list[dict], reason: str) -> dict
 
 def estimate(db: Session, v: CourseVersion, node_ids: list[str], formats: list[str]) -> dict:
     n = len(node_ids)
-    templates = [t for f, t in (("lesson", "write"), ("slides", "slides")) if f in formats]
+    templates = [TEMPLATE[f] for f in FORMATS if f in formats]
     tokens = {"input": sum(EST_TOKENS[t][0] for t in templates) * n, "output": sum(EST_TOKENS[t][1] for t in templates) * n}
-    out = {"nodes": n, "formats": formats, "jobs": n * (len(templates) + 1), "tokens": tokens, "ai_mode": settings.ai_mode,
+    c = aiconfig.get(db, v.tenant_id)
+    out = {"nodes": n, "formats": formats, "jobs": n * (len(templates) + 1), "tokens": tokens, "ai_mode": c.mode,
            "cost_paise": None, "notes": []}
-    if settings.ai_mode == "live" and settings.gemini_model:
-        p = gateway.prices(db, v.tenant_id, "gemini", settings.gemini_model)
+    if c.mode == "live" and c.gemini_model:
+        p = gateway.prices(db, v.tenant_id, "gemini", c.gemini_model)
         if "input_token" in p and "output_token" in p:
             out["cost_paise"] = str(gateway.cost(p, tokens))
         else:
             out["notes"].append("No dated price configured: live generation will be refused.")
-    elif settings.ai_mode == "off":
+    elif c.mode == "off":
         out["cost_paise"] = "0"
         out["notes"].append("AI is off: jobs create authoring skeletons for faculty; no model calls, no cost.")
     else:
         out["cost_paise"] = "0"
-        out["notes"].append("Fixture mode: deterministic local drafts, zero network, zero cost. Not real generation.")
+        out["notes"].append("Sample drafts: placeholder text for practising the flow; no AI, no network, no cost. Not real generation.")
     return out
 
 
 def create(db: Session, v: CourseVersion, options: dict, user_id) -> Build:
+    if options.get("prerequisites"):
+        options = {**options, "node_ids": with_prerequisites(db, v, options["node_ids"])}
     b = Build(tenant_id=v.tenant_id, version_id=v.id, status="running", options=options, created_by=user_id,
               estimate=estimate(db, v, options["node_ids"], options["formats"]))
     db.add(b)
@@ -117,15 +131,17 @@ def create(db: Session, v: CourseVersion, options: dict, user_id) -> Build:
         deps = []
         if "lesson" in options["formats"]:
             deps.append(jobs.enqueue(db, v.tenant_id, "draft_asset", {**base, "template": "write"}, build_id=b.id, user_id=user_id).id)
-        if "slides" in options["formats"]:
-            deps.append(jobs.enqueue(db, v.tenant_id, "draft_asset", {**base, "template": "slides"}, build_id=b.id,
-                                     depends_on=deps[:1], user_id=user_id).id)
+        lesson = deps[:1]
+        for f in ("slides", "mindmap"):  # both are made from the lesson
+            if f in options["formats"]:
+                deps.append(jobs.enqueue(db, v.tenant_id, "draft_asset", {**base, "template": f}, build_id=b.id,
+                                         depends_on=lesson, user_id=user_id).id)
         jobs.enqueue(db, v.tenant_id, "check_assets", base, build_id=b.id, depends_on=deps, user_id=user_id)
     return b
 
 
 def _key(template: str, p: dict) -> str:
-    kind = "lesson" if template == "write" else "deck"
+    kind = {"write": "lesson", "slides": "deck", "mindmap": "mindmap"}[template]
     return f"{kind}:{p['node']}:{p['level']}:{p['language']}"
 
 
@@ -139,13 +155,15 @@ def draft_asset(db: Session, job: Job) -> dict:
         raise ValueError(f"node {p['node']} not in version")
     template = p["template"]
     key = _key(template, p)
-    if template == "slides":
+    if template in ("slides", "mindmap"):
         lesson = db.scalar(select(Asset).where(Asset.version_id == v.id, Asset.key == _key("write", p)))
         spans = [{"id": lesson.key, "text": str(lesson.content)[:6000]}] if lesson else []
     else:
         spans = spans_for(db, v, node)
-    model = settings.gemini_model if settings.ai_mode == "live" else settings.ai_mode
-    fp = assets.fingerprint(source_hash=assets.digest(spans), node=node.external_id, language=p["language"], level=p["level"],
+    c = aiconfig.get(db, v.tenant_id)
+    model = c.gemini_model if c.mode == "live" else c.mode
+    btl = int((node.attrs or {}).get("btl") or (2 if node.kind == "foundation" else 3))
+    fp = assets.fingerprint(source_hash=assets.digest(spans), node=node.external_id, language=p["language"], level=f"{p['level']}/L{btl}",
                             template=template, template_version=TEMPLATES[template]["version"], rules_version=SYSTEM_RULES_VERSION,
                             model=model or "", schema_version=TEMPLATES[template]["version"])
     existing = db.scalar(select(Asset).where(Asset.version_id == v.id, Asset.key == key))
@@ -155,21 +173,26 @@ def draft_asset(db: Session, job: Job) -> dict:
     try:
         r = gateway.generate(db, tenant_id=v.tenant_id, template=template, purpose=f"build:{template}", course_id=course.id,
                              job_id=job.id, idempotency_key=f"job:{job.id}:{fp}", spans=spans,
-                             inputs={"node": node.external_id, "node_name": node.name, "level": p["level"], "language": p["language"]})
+                             inputs={"node": node.external_id, "node_name": node.name, "level": p["level"], "language": p["language"],
+                                     "target_btl": f"L{btl} {BTL.get(btl, '')}",
+                                     "prerequisite_course": (node.attrs or {}).get("prerequisite_course")})
         status, origin = ("draft" if r.status == "ok" else "needs_review"), ("fixture" if r.provider == "fixture" else "ai")
         if template == "write" and r.data:
             content = lesson_from_draft(node, r.data.get("sections") or [], spans) | {"issues": r.issues}
+        elif template == "mindmap" and r.data:
+            content = r.data | {"issues": r.issues}
         elif r.data:
             content = {"draft": r.data, "issues": r.issues, "slides": _save_slides(db, v, node, p, r.data.get("slides") or [], status, origin, fp)}
         else:
             content = {"issues": r.issues}
     except gateway.AiUnavailable as e:
         content = (lesson_skeleton(node, spans, str(e)) if template == "write"
+                   else {"skeleton": True, "reason": str(e), "central": node.name, "branches": []} if template == "mindmap"
                    else {"skeleton": True, "reason": str(e), "outline": ["objectives", "worked_calculation", "practice", "recap"]})
         status, origin = "needs_review", "template"
-    a, _ = assets.save(db, v, key, node_id=node.external_id, kind="lesson" if template == "write" else "slide_deck",
+    a, _ = assets.save(db, v, key, node_id=node.external_id, kind=KIND[template],
                        content=content, level=p["level"], language=p["language"], origin=origin, status=status, fp=fp,
-                       depends_on=[_key("write", p)] if template == "slides" else [], source_refs=[s["id"] for s in spans],
+                       depends_on=[_key("write", p)] if template != "write" else [], source_refs=[s["id"] for s in spans],
                        note=f"build {b.id}")
     return {"asset": key, "status": status, "origin": origin, "reused": False}
 

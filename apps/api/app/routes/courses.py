@@ -98,6 +98,13 @@ def list_courses(db: Session = Depends(get_db), p: Principal = Depends(require_s
     return [course_out(db, c) for c in db.scalars(select(Course).where(Course.tenant_id == p.tenant_id).order_by(Course.code))]
 
 
+@router.get("/versions/{version_id}/steps")
+def version_steps(version_id: uuid.UUID, db: Session = Depends(get_db), p: Principal = Depends(require_staff)):
+    """The six course steps with done / to do and the next action, for the course page and Home."""
+    from app import workflow
+    return workflow.steps(db, load_version(db, p, version_id))
+
+
 @router.get("/courses/{course_id}")
 def get_course(course_id: uuid.UUID, db: Session = Depends(get_db), p: Principal = Depends(require_staff)):
     return course_out(db, load_course(db, p, course_id))

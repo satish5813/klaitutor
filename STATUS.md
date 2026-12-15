@@ -784,3 +784,25 @@ adapter stays in place, unused unless configured.
 - Migrations: 0001–0017, head 0017 on tutor_dev and tutor_test; reversible for the latest steps (tested).
 - Not production-ready: nothing has been deployed or verified against live external services; see
   docs/operations.md "Unresolved integrations" and the per-step NOT verified notes above.
+
+## Simpler staff workspace (15 Dec 2026)
+
+- **Menu: six items** (Home, Courses, People & classes, Teaching, Reports, Settings), filtered by role. A section's own pages show under it while open.
+- **Course page** `/admin/courses/{id}`: six steps (Sources & structure, Outcomes, Prerequisites, Material, Question bank, Review & publish), each Done / To do with a summary and next action, plus "Continue" to the next step. Rules in `apps/api/app/workflow.py`; `GET /api/v1/versions/{id}/steps`.
+- **Step bar** on every course screen (outcomes, graph, build, material, studio, bank, review, structure) keeps the version; the structure page also takes new course files.
+- **Home** lists courses with progress and next step, and a setup card (AI mode, departments/programmes, classes).
+- **Settings → AI setup** (`GET/PUT /api/v1/admin/ai`, `POST /admin/ai/test`): modes Off / Sample drafts / On; provider key and model entered on screen, stored encrypted (Fernet, `SETTINGS_KEY` or `apps/api/var/settings.key`), never returned or audited; On refused (409 `ai_not_ready`) until key, model, dated price and budget exist. The test reads model metadata only (no billing). Env settings remain the fallback. Migration 0019.
+- **People & roles**: give or remove coordinator / faculty / admin / auditor for the whole institution or one class.
+- Checks: API 174 passed (new `test_30_workspace.py`), ruff, tsc, eslint, vitest clean, Playwright 14 passed (desktop + mobile), `next build` OK.
+- Not verified: a real provider call (no key yet).
+
+## AI reading, prerequisite material, mind maps and the cost meter (15 Dec 2026)
+
+- **Read the handout with AI** (step 1, `app/intake.py`; `GET/POST /versions/{id}/ai-read`, `POST …/ai-read/apply`): one Gemini call (template `intake`) reads every handout/syllabus page (≤80) and proposes COs with Bloom levels, POs (only if printed), CO–PO links, each topic's CO and level, prerequisite links and earlier courses with their topics. Stored on the version; the admin applies chosen parts. Apply only fills gaps; POs stay unofficial, CO–PO links unapproved, prerequisite links "proposed"; cycles are refused; earlier courses become `PC-*` clusters with `foundation` topics linked to the topics that need them.
+- **Level-wise material**: the `write` template (v2) gets each topic's TARGET_BTL (L1–L6); the level is part of the fingerprint.
+- **Prerequisite material**: Build option "Also prepare prerequisite material" adds every topic the chosen ones need first (earlier-course foundations first); the estimate lists what was added.
+- **Mind maps**: new Build format (template `mindmap`, asset kind `mindmap`, from the lesson); reviewed in Release review; approved ones show to students as the Mind map format.
+- **PPTX**: unchanged (Slide studio download).
+- **Meter**: `POST /admin/ai/estimate` and `gateway.estimate` (₹ before a run) beside Read with AI, Build and Draft with AI (bank); `GET /courses/{id}/ai-spend` (₹ after, by action) on the course page. Gemini price entered on Settings → AI setup in ₹ per million tokens (`POST /admin/ai/price`).
+- Checks: API 177 passed (new `test_31_ai_reading.py`), ruff, tsc, eslint, vitest clean, Playwright 14 passed, `next build` OK. Browser: sample reading, apply, build with prerequisites + mind map (16 jobs) on test course 26RA2001; AI mode returned to Off.
+- Not verified: a real Gemini reading or draft (no key yet); the quality of real proposals needs checking on the first real handout.

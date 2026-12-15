@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Course study space: end-to-end flow and screens</title>
+<style>
+  @page { size: A4; margin: 16mm 14mm; }
+  :root { --ink:#1b2430; --muted:#5d6876; --line:#d9dee5; --teal:#1f6f6b; --teal-bg:#e5f2f1; --warn:#9a5b00; --warn-bg:#fdf1de; --red:#a33a2c; --red-bg:#fbe7e4; }
+  * { box-sizing: border-box; }
+  body { font: 10.5pt/1.45 -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: var(--ink); margin: 0; }
+  h1 { font-size: 21pt; margin: 0 0 4px; letter-spacing: -0.01em; }
+  h2 { font-size: 14pt; margin: 22px 0 6px; padding-top: 4px; border-top: 2px solid var(--ink); break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 14px 0 4px; break-after: avoid; }
+  p { margin: 4px 0 8px; }
+  .sub { color: var(--muted); margin-bottom: 14px; }
+  .who { display:inline-block; font-size: 8.5pt; font-weight: 600; border: 1px solid var(--line); border-radius: 10px; padding: 0 7px; margin-left: 6px; vertical-align: 2px; color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 10px; font-size: 9.5pt; }
+  th { text-align: left; font-size: 8.5pt; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); border-bottom: 1.5px solid var(--ink); padding: 4px 6px; }
+  td { border-bottom: 1px solid var(--line); padding: 5px 6px; vertical-align: top; }
+  tr { break-inside: avoid; }
+  td.n { width: 26px; font-weight: 700; color: var(--muted); }
+  td.screen { width: 22%; font-weight: 600; }
+  td.screen small { display:block; font-weight: 400; color: var(--muted); }
+  .ok, .part, .no { display:inline-block; font-size: 8pt; font-weight: 700; padding: 1px 6px; border-radius: 8px; white-space: nowrap; }
+  .ok { background: var(--teal-bg); color: var(--teal); }
+  .part { background: var(--warn-bg); color: var(--warn); }
+  .no { background: var(--red-bg); color: var(--red); }
+  .flow { display: flex; gap: 4px; margin: 10px 0 6px; }
+  .flow div { flex: 1; border: 1.5px solid var(--ink); border-radius: 8px; padding: 6px 6px 5px; font-size: 8.5pt; line-height: 1.25; }
+  .flow b { display:block; font-size: 9.5pt; margin-bottom: 2px; }
+  .flow span { color: var(--muted); }
+  .box { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 8px 0; break-inside: avoid; }
+  .box.warn { border-color: #e7c48a; background: #fffaf0; }
+  ol, ul { margin: 4px 0 8px; padding-left: 20px; }
+  li { margin: 2px 0; }
+  .say { color: var(--teal); font-style: italic; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .cols .box { margin: 0; }
+  code { font: 9pt ui-monospace, Menlo, monospace; background: #f2f4f7; padding: 0 3px; border-radius: 3px; }
+  section.keep { break-inside: avoid; }
+  thead { display: table-header-group; }
+  .legend { font-size: 9pt; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<h1>Course study space: end-to-end flow</h1>
+<p class="sub">From a course PDF to students learning. Every screen in order, who uses it, and whether it works today. Status as of 15 December 2026 (evening), on a local install with AI turned off. Menu: Home · Courses · People &amp; classes · Teaching · Reports · Settings.</p>
+
+<p class="legend"><span class="ok">Ready</span> works today &nbsp; <span class="part">Partly</span> works, with a limit noted &nbsp; <span class="no">Missing</span> no screen yet</p>
+
+<div class="flow">
+  <div><b>1 · Set up</b><span>AI, people, classes</span></div>
+  <div><b>2 · Course in</b><span>PDF → topics, COs</span></div>
+  <div><b>3 · Map</b><span>CO–PO, levels, prerequisites</span></div>
+  <div><b>4 · Build</b><span>lessons, slides, question bank</span></div>
+  <div><b>5 · Review</b><span>check and publish</span></div>
+  <div><b>6 · Teach</b><span>faculty desk, grading</span></div>
+  <div><b>7 · Learn</b><span>student screens</span></div>
+</div>
+
+<p><b>Roles.</b> <b>Admin</b> sets up the institution. <b>Coordinator</b> brings a course in and prepares it. <b>Faculty</b> writes or checks material, reviews, teaches and grades. <b>Student</b> learns. One person can hold several roles; in a demo, the admin account can do the staff steps.</p>
+
+<div class="box warn"><b>Rule that holds everywhere:</b> AI may draft, but it never publishes, never awards marks and never decides what a student does next. Every lesson, slide and question passes a faculty review before students see it. With AI off, the same screens give blank templates with the matching passages from your PDF beside them.</div>
+
+<section class=""><h2>1 · Set up <span class="who">Admin · once per institution</span></h2>
+<table>
+<tr><th></th><th>Screen</th><th>What you do</th><th>What you get</th><th>Today</th></tr>
+<tr><td class="n">1.1</td><td class="screen">Sign in<small>/login</small></td><td>Sign in with the admin account.</td><td>Staff workspace opens.</td><td><span class="ok">Ready</span></td></tr>
+<tr><td class="n">1.2</td><td class="screen">AI setup<small>Settings → AI setup</small></td><td>Choose Off, Sample drafts (practice) or On. Enter the provider key and model, press Test connection.</td><td>A checklist shows what On still needs (key, model, dated price, budget). The key is stored encrypted and never shown again.</td><td><span class="ok">Ready</span><br>Real AI drafting not tried yet (no key).</td></tr>
+<tr><td class="n">1.3</td><td class="screen">Departments &amp; programmes<small>People &amp; classes → Students &amp; classes</small></td><td>Add departments (MGMT) and their programmes (BBA), by form or sheet.</td><td>Lists used to check every person's programme and department.</td><td><span class="ok">Ready</span></td></tr>
+<tr><td class="n">1.4</td><td class="screen">Faculty<small>Students &amp; classes → sheet 3</small></td><td>Upload employee id, name, email, department. Preview, then Apply.</td><td>Faculty accounts. Problems are listed by row number.</td><td><span class="ok">Ready</span></td></tr>
+<tr><td class="n">1.5</td><td class="screen">Students<small>Students &amp; classes → sheet 4</small></td><td>Upload roll no, name, email, programme, year, section.</td><td>Student accounts with roll numbers.</td><td><span class="ok">Ready</span></td></tr>
+<tr><td class="n">1.6</td><td class="screen">Classes and enrolments<small>Students &amp; classes → sheets 5, 6, or Add class</small></td><td>One class per course + term + section, with its faculty. Then which students are in it.</td><td>Class list with faculty, student count and release state.</td><td><span class="ok">Ready</span><br>The course must exist first (step 2.1).</td></tr>
+<tr><td class="n">1.7</td><td class="screen">Sign-in for students<small>Class row → Temporary passwords</small></td><td>Create temporary passwords and download them as CSV.</td><td>Each student must choose a new password at first sign-in.</td><td><span class="ok">Ready</span><br>No email sending; share passwords privately.</td></tr>
+<tr><td class="n">1.8</td><td class="screen">Staff roles<small>People &amp; classes → People &amp; roles → Edit</small></td><td>Give or remove a role: coordinator, faculty, admin or auditor, for the whole institution or one class.</td><td>The person sees the staff screens for that role.</td><td><span class="ok">Ready</span></td></tr>
+</table>
+
+</section>
+<section class="keep"><h2>2 · Bring the course in <span class="who">Coordinator</span></h2>
+<table>
+<tr><th></th><th>Screen</th><th>What you do</th><th>What you get</th><th>Today</th></tr>
+<tr><td class="n">2.1</td><td class="screen">New course<small>Home or Courses → New course</small></td><td>Course code and title, course outcomes (CO1…), then upload the course PDF or the saved HTML course page, notes and slides, each with its rights (owned, licensed…).</td><td>Course with its sources. Text is extracted page by page; a file mentioning other course codes is flagged for checking.</td><td><span class="ok">Ready</span><br>Scanned PDFs (photos) are not read: no OCR.</td></tr>
+<tr><td class="n">2.2</td><td class="screen">Sources &amp; structure<small>Courses → course → step 1</small></td><td>Press <b>Parse from sources</b>. Check and correct modules, weeks and topics. Save.</td><td>A summary such as "6 modules · 12 weeks · 38 topics · 6 COs", lines it could not place, and CO conflicts between files.</td><td><span class="ok">Ready</span><br>More files can be added here at any time.</td></tr>
+<tr><td class="n">2.3</td><td class="screen">Approve structure<small>Course → step 4 Material → Build</small></td><td>Approve the parsed structure for this draft.</td><td>Material can now be built for each topic.</td><td><span class="ok">Ready</span></td></tr>
+</table>
+
+</section>
+<section class="keep"><h2>3 · Map outcomes, levels and prerequisites <span class="who">Coordinator · Faculty</span></h2>
+<table>
+<tr><th></th><th>Screen</th><th>What you do</th><th>What you get</th><th>Today</th></tr>
+<tr><td class="n">3.1</td><td class="screen">Read the handout with AI<small>Course → step 1</small></td><td>Press Read with AI (the meter shows the cost first). Check the proposals: COs and levels, POs, CO–PO links, topic levels, prerequisites, earlier courses. Apply what you accept.</td><td>Gaps are filled; links arrive as proposals; earlier courses become foundation topics linked to the topics that need them.</td><td><span class="part">Partly</span><br>Tested in Sample drafts. Real Gemini reading not tried yet (no key).</td></tr>
+<tr><td class="screen">CO / PO mapping<small>Course → step 2 Outcomes</small></td><td>Check COs and their target Bloom level, enter the official PO/PSO codes, link each CO to POs.</td><td>CO→PO table. Blockers list what is missing before an official release (unconfirmed POs, unlinked COs).</td><td><span class="ok">Ready</span></td></tr>
+<tr><td class="n">3.2</td><td class="screen">Knowledge level per topic<small>Course → step 2, topic matrix</small></td><td>Each topic gets a CO and a Bloom level (L1–L6). Values found in the PDF are filled in; correct the rest.</td><td>Matrix of topic → CO → level, with counts of slides, exercises and questions. Empty cells are gaps.</td><td><span class="ok">Ready</span></td></tr>
+<tr><td class="n">3.3</td><td class="screen">Prerequisites<small>Course → step 3</small></td><td>Find a topic and add "requires" links (for example, Left join requires Tables and keys).</td><td>The dependency graph that decides the order students meet topics.</td><td><span class="part">Partly</span><br>Links are added by hand; the system does not suggest them yet.</td></tr>
+</table>
+
+</section>
+<section class="keep"><h2>4 · Build material and the question bank <span class="who">Coordinator · Faculty</span></h2>
+<table>
+<tr><th></th><th>Screen</th><th>What you do</th><th>What you get</th><th>Today</th></tr>
+<tr><td class="n">4.1</td><td class="screen">Build material<small>Course → step 4 → Build (lesson, slides/PPTX, mind map; prerequisites too)</small></td><td>Plan a build for one topic or all topics.</td><td>AI on: a draft lesson and slides from your PDF passages. Sample drafts: placeholder drafts to practise with. Off: a blank lesson with those passages beside it.</td><td><span class="part">Partly</span><br>Off and Sample drafts tested. Real AI drafts not tried yet (no key).</td></tr>
+<tr><td class="n">4.2</td><td class="screen">Lesson editor<small>Course → step 4 → Lessons → Edit lesson</small></td><td>Write or correct each section (what it is, why it matters, learning target, worked example, recap) with the PDF passages beside you.</td><td>A new draft version of the lesson.</td><td><span class="ok">Ready</span></td></tr>
+<tr><td class="n">4.3</td><td class="screen">Slides<small>Course → step 4 → Slides</small></td><td>Edit slides and the narration script; layout check.</td><td>Slide deck for the topic.</td><td><span class="part">Partly</span><br>With AI off, slides start empty.</td></tr>
+<tr><td class="n">4.4</td><td class="screen">Question bank<small>Course → step 5</small></td><td>Set the assessment mix (blueprint), then add questions with <b>New item</b> or <b>Draft with AI</b>, each tied to a topic, CO and level.</td><td>Questions waiting for review. AI drafts record which PDF page they came from.</td><td><span class="ok">Ready</span> by hand<br><span class="part">Partly</span> AI drafts need the key.</td></tr>
+</table>
+
+</section>
+<section class="keep"><h2>5 · Review and publish <span class="who">Faculty review · Coordinator publishes</span></h2>
+<table>
+<tr><th></th><th>Screen</th><th>What you do</th><th>What you get</th><th>Today</th></tr>
+<tr><td class="n">5.1</td><td class="screen">Review and release<small>Course → step 6</small></td><td>Open each item in the queue, see the changes, then accept it or ask for changes.</td><td>Decisions are recorded against the exact version.</td><td><span class="ok">Ready</span></td></tr>
+<tr><td class="n">5.2</td><td class="screen">Release check and publish<small>Same screen</small></td><td>Clear the blockers (empty lessons, missing CO/PO, unapproved items), then publish to the class.</td><td>Students in that class see the approved material.</td><td><span class="ok">Ready</span></td></tr>
+</table>
+
+</section>
+<section class="keep"><h2>6 · Teach <span class="who">Faculty</span></h2>
+<table>
+<tr><th></th><th>Screen</th><th>What you do</th><th>What you get</th><th>Today</th></tr>
+<tr><td class="n">6.1</td><td class="screen">Faculty desk<small>Teaching → Faculty desk</small></td><td>See your classes, answer student questions, check drafted answers before they are shared.</td><td>Answers reach students only after you approve them.</td><td><span class="ok">Ready</span></td></tr>
+<tr><td class="n">6.2</td><td class="screen">Grading and session reviews<small>Teaching → Grading · Session reviews</small></td><td>Grade coursework with the rubric; look at flagged exam sessions.</td><td>Marks set by faculty. Flags are evidence for a person to judge, never an automatic penalty.</td><td><span class="ok">Ready</span></td></tr>
+<tr><td class="n">6.3</td><td class="screen">Attainment<small>Reports → Attainment</small></td><td>Open the CO/PO attainment report for a class.</td><td>Attainment by CO and PO from graded work.</td><td><span class="ok">Ready</span></td></tr>
+</table>
+
+</section>
+<section class="keep"><h2>7 · Learn <span class="who">Student</span></h2>
+<table>
+<tr><th></th><th>Screen</th><th>What the student does</th><th>What they see</th><th>Today</th></tr>
+<tr><td class="n">7.1</td><td class="screen">Your courses<small>Home after sign-in</small></td><td>Pick a course.</td><td>Only courses they are enrolled in and that are published.</td><td><span class="ok">Ready</span></td></tr>
+<tr><td class="n">7.2</td><td class="screen">Course map<small>Learn</small></td><td>See topics in prerequisite order and pick the next one.</td><td>Each topic marked ready, partly done or "material in preparation".</td><td><span class="ok">Ready</span></td></tr>
+<tr><td class="n">7.3</td><td class="screen">Lesson<small>Course map → topic</small></td><td>Read the lesson and go through the slides with narration.</td><td>Faculty-approved material only.</td><td><span class="ok">Ready</span></td></tr>
+<tr><td class="n">7.4</td><td class="screen">Practice · Coursework · Revise<small>Top menu</small></td><td>Answer questions, submit assignments, revise what is due.</td><td>Feedback on each attempt; spaced revision.</td><td><span class="ok">Ready</span></td></tr>
+<tr><td class="n">7.5</td><td class="screen">Ask teacher · Progress<small>Top menu</small></td><td>Ask a question; check progress per topic and CO.</td><td>Answers come from faculty.</td><td><span class="ok">Ready</span></td></tr>
+</table>
+
+</section>
+<section class=""><h2>Demo script to practise (about 15 minutes)</h2>
+<p>Use two courses. <b>26BB1314E</b> (demo, already published) shows the finished result. A fresh upload of the course PDF shows how a course comes in. Do not promise AI-written lessons until a key is set. For practice, switch Settings → AI setup to <b>Sample drafts</b>, so Build fills placeholder drafts; for the real demo use On with a key, or Off and write the lesson yourself.</p>
+<ol>
+  <li><b>Set up (2 min).</b> Settings → AI setup: show the three modes and the checklist. People &amp; classes → Students &amp; classes: show Departments &amp; programmes, upload a 3-row student sheet with one deliberate mistake, and point at "Row 4: empty name". Apply. <span class="say">"Nothing is saved until we see this preview, and nothing is ever deleted."</span></li>
+  <li><b>Course in (3 min).</b> New course → upload the course PDF → Continue to the course steps → step 1 → Parse from sources. Read out the summary line (modules, weeks, topics, COs). <span class="say">"It reads unit, week and session tables and the CO table with Bloom levels."</span></li>
+  <li><b>Map (3 min).</b> Step 2: CO with target level, CO→PO links, the topic matrix. Step 3: add one "requires" link. Point at the step bar: each finished step turns ✓.</li>
+  <li><b>Build (3 min).</b> Step 4 → Build: build one topic. Lessons → Edit lesson: the PDF passage sits beside the form; type two lines and save. Step 5: New item tied to that topic, CO and level.</li>
+  <li><b>Review (2 min).</b> Step 6: accept the lesson; show a blocker disappearing from the release check.</li>
+  <li><b>Student (2 min).</b> Sign in as the demo student on 26BB1314E: course map → lesson → one practice question → progress.</li>
+</ol>
+
+</section>
+<section class="keep"><h2>Still open</h2>
+<ol>
+  <li><b>Real AI drafting has not been tried</b>: no key yet. Off and Sample drafts are tested end to end.</li>
+  <li><b>With AI off, every lesson, slide and question is written by hand.</b> A demo needs a key, Sample drafts, or pre-written material.</li>
+  <li><b>No email sending</b> for temporary passwords; they are shared privately.</li>
+</ol>
+</section>
+
+<section class="keep"><h2>How the staff workspace is laid out</h2>
+<div class="cols">
+  <div class="box">
+    <b>Side menu (six items)</b>
+    <ul>
+      <li><b>Home</b>: each course with its next step, and a setup card.</li>
+      <li><b>Courses</b>: list → open a course (right).</li>
+      <li><b>People &amp; classes</b>: Students &amp; classes, People &amp; roles.</li>
+      <li><b>Teaching</b>: faculty desk, grading, session reviews.</li>
+      <li><b>Reports</b>: attainment, management, costs.</li>
+      <li><b>Settings</b>: AI setup, models &amp; usage, proctoring, ERP sync.</li>
+    </ul>
+    <p class="legend">A section's own pages appear under it when you open it. Each role sees only its own items.</p>
+  </div>
+  <div class="box">
+    <b>Inside a course: six steps with ✓ when done</b>
+    <ol>
+      <li>Sources &amp; structure</li>
+      <li>Outcomes (CO / PO, levels)</li>
+      <li>Prerequisites</li>
+      <li>Material (Build · Lessons · Slides)</li>
+      <li>Question bank</li>
+      <li>Review &amp; publish</li>
+    </ol>
+    <p class="legend">The course page shows "Next: …" with a Continue button; the step bar stays on top of every step.</p>
+  </div>
+</div>
+</section>
+</body>
+</html>

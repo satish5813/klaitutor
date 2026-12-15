@@ -6,7 +6,9 @@ import { api, ApiErr, call, unwrap } from "@/lib/api";
 import { useQuery } from "@/lib/hooks";
 import { hasRole, useSession } from "@/lib/session";
 
-type Person = { id: string; display_name: string; email: string; active: boolean; profile?: Record<string, string> };
+type Role = { role: string; offering_id?: string | null; cohort_id?: string | null };
+type Person = { id: string; display_name: string; email: string; active: boolean; profile?: Record<string, string>; roles?: Role[] };
+const ROLE_LABEL: Record<string, string> = { admin: "Admin", coordinator: "Coordinator", faculty: "Faculty", auditor: "Auditor (read only)", learner: "Student" };
 const PROFILE = [["institution_id", "Roll no / employee ID"], ["programme", "Programme"], ["year", "Year"], ["section", "Section"], ["department", "Department"]] as const;
 type Unit = { id: string; code: string; name: string; department: string | null };
 const profileOf = (f: FormData) => Object.fromEntries(PROFILE.map(([k]) => [k, String(f.get(k) ?? "")])) as Record<(typeof PROFILE)[number][0], string>;
@@ -52,7 +54,7 @@ export default function People() {
   });
   return (
     <AdminShell>
-      <PageHeader eyebrow="Access" title="People">
+      <PageHeader eyebrow="People & classes" title="People & roles">
         {hasRole(me, "admin") && <Button variant="primary" onClick={() => { setErr(undefined); setOpen(true); }}>Add person</Button>}
       </PageHeader>
       <Card>
@@ -107,7 +109,42 @@ export default function People() {
           {err && <ErrorState error={err} />}
           <div className="flex justify-end gap-2"><Button type="button" onClick={() => setEdit(undefined)}>Cancel</Button><Button variant="primary" type="submit">Save</Button></div>
         </form>}
+        {edit && <RolesEditor key={`r-${edit.id}`} person={edit} onChanged={(roles) => { setEdit({ ...edit, roles }); people.reload(); }} />}
       </Dialog>
     </AdminShell>
+  );
+}
+
+
+/** Staff roles: whole institution, or one class for faculty. Changes take effect at the person's next page load. */
+function RolesEditor({ person, onChanged }: { person: Person; onChanged: (roles: Role[]) => void }) {
+  const classes = useQuery("classes", () => call<{ id: string; external_id: string }[]>("GET", "/api/v1/admin/classes"));
+  const [role, setRole] = useState("coordinator");
+  const [scope, setScope] = useState("");
+  const [err, setErr] = useState<ApiErr>();
+  const roles = person.roles ?? [];
+  const where = (r: Role) => r.offering_id ? classes.data?.find((c) => c.id === r.offering_id)?.external_id ?? "one class" : r.cohort_id ? "one cohort" : "whole institution";
+  async function change(path: string, body: Role, next: Role[]) {
+    setErr(undefined);
+    try { await call("POST", `/api/v1/admin/people/${person.id}/roles${path}`, body); onChanged(next); } catch (e) { setErr(e as ApiErr); }
+  }
+  return (
+    <section aria-label="Roles" className="mt-5 border-t border-line pt-4">
+      <h3 className="font-bold">Roles</h3>
+      {!roles.length && <p className="text-sm text-muted">No staff role: this person signs in as a student.</p>}
+      <ul className="mt-1 text-sm">{roles.map((r, i) => (
+        <li key={i} className="flex items-center justify-between border-t border-line py-1.5">
+          <span><b>{ROLE_LABEL[r.role] ?? r.role}</b> · {where(r)}</span>
+          <button type="button" className="text-xs underline" onClick={() => change("/remove", r, roles.filter((_, j) => j !== i))}>Remove</button>
+        </li>))}</ul>
+      <div className="mt-2 flex flex-wrap items-end gap-2">
+        <label className="text-sm">Role<select className={`${inputCls} mt-1`} value={role} onChange={(e) => setRole(e.target.value)}>
+          {["coordinator", "faculty", "admin", "auditor"].map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</select></label>
+        <label className="text-sm">For<select className={`${inputCls} mt-1`} value={scope} onChange={(e) => setScope(e.target.value)}>
+          <option value="">Whole institution</option>{classes.data?.map((c) => <option key={c.id} value={c.id}>{c.external_id}</option>)}</select></label>
+        <Button type="button" onClick={() => { const r = { role, offering_id: scope || null }; void change("", r, [...roles, r]); }}>Add role</Button>
+      </div>
+      {err && <div className="mt-2"><ErrorState error={err} /></div>}
+    </section>
   );
 }

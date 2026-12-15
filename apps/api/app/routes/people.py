@@ -20,13 +20,19 @@ admin_only = require("admin")
 admin_or_coord = require("admin", "coordinator")
 
 
+class RoleRef(BaseModel):
+    role: str
+    offering_id: str | None = None
+    cohort_id: str | None = None
+
+
 class PersonOut(BaseModel):
     id: str
     email: str
     display_name: str
     is_demo: bool
     active: bool
-    roles: list[dict]
+    roles: list[RoleRef]
     enrollments: list[str]
     profile: dict[str, str] = {}
 

@@ -120,6 +120,73 @@ class DoubtOut(Strict):
     gaps: list[str]
 
 
+class CoOut(Strict):
+    code: str = Field(max_length=20)
+    text: str = Field(max_length=1000)
+    btl: int | None = Field(default=None, ge=1, le=6)
+    citations: list[str]
+
+
+class PoOut(Strict):
+    kind: Literal["PO", "PSO"]
+    code: str = Field(max_length=20)
+    text: str = Field(max_length=1000)
+    citations: list[str]
+
+
+class CoPo(Strict):
+    co: str
+    po: str
+    strength: int = Field(ge=1, le=3)
+    citations: list[str]
+
+
+class TopicOut(Strict):
+    id: str | None = Field(default=None, max_length=80)  # an EXISTING_TOPICS id, or null for a topic the outline missed
+    name: str = Field(max_length=300)
+    module: str | int | None = None
+    co: str | None = None
+    btl: int | None = Field(default=None, ge=1, le=6)
+    citations: list[str]
+
+
+class PrereqOut(Strict):
+    before: str  # topic id (or exact name) that must be learned first
+    after: str
+    reason: str = Field(max_length=400)
+    citations: list[str]
+
+
+class PrereqCourse(Strict):
+    name: str = Field(max_length=200)
+    code: str | None = Field(default=None, max_length=40)
+    concepts: list[str] = Field(max_length=12)
+    needed_by: list[str]  # topic ids that rely on this earlier course
+    reason: str = Field(max_length=400)
+    citations: list[str]
+
+
+class IntakeOut(Strict):
+    outcomes: list[CoOut]
+    programme_outcomes: list[PoOut]
+    co_po: list[CoPo]
+    topics: list[TopicOut]
+    prerequisites: list[PrereqOut]
+    prerequisite_courses: list[PrereqCourse]
+    gaps: list[str]
+
+
+class Branch(Strict):
+    label: str = Field(max_length=80)
+    points: list[str] = Field(max_length=6)
+    citations: list[str]
+
+
+class MindmapOut(Strict):
+    central: str = Field(max_length=120)
+    branches: list[Branch] = Field(min_length=2, max_length=7)
+
+
 class FeedbackOut(Strict):
     criteria: list[dict]
     missing_steps: list[str]
@@ -133,8 +200,20 @@ TEMPLATES: dict[str, dict] = {
     "map": {"version": "v1", "schema": MapOut, "max_output": 4000,
             "task": "From APPROVED_OUTLINE and EXISTING_NODES propose measurable atomic skills, hard/soft prerequisites, "
                     "evidence of dependency, CO and target Bloom level. Return node IDs, directed edges and pending fields."},
-    "write": {"version": "v1", "schema": WriteOut, "max_output": 6000,
-              "task": "Using only APPROVED_SPANS for NODE, LEVEL and LANGUAGE, teach what, why, use, prior skill, measurable "
+    "intake": {"version": "v1", "schema": IntakeOut, "max_output": 16000,
+               "task": "Read every page of the course handout. Return: the course outcomes (CO code, statement, Bloom level 1-6 from the "
+                       "verb); programme outcomes (PO/PSO) ONLY if their codes and text are printed in the document, never invented; CO-PO "
+                       "links with strength 1-3 only where the document gives a mapping table; for every topic in EXISTING_TOPICS (keep its id) "
+                       "the CO it serves and the Bloom level it is taught at, plus topics the outline missed (id null); prerequisite links "
+                       "between topics (before must be learned before after), with a short reason; and earlier courses the syllabus names "
+                       "or clearly assumes, with up to 12 concepts each and the topic ids that need them. Cite page ids for every claim. "
+                       "List anything unclear in gaps."},
+    "mindmap": {"version": "v1", "schema": MindmapOut, "max_output": 1500,
+                "task": "From VERIFIED_LESSON return a mind map: the central idea and 3-6 branches of short labels with up to 6 short "
+                        "points each, in LANGUAGE. Use only the lesson. Cite the lesson id."},
+    "write": {"version": "v2", "schema": WriteOut, "max_output": 6000,
+              "task": "Using only APPROVED_SPANS for NODE, LEVEL and LANGUAGE, write at TARGET_BTL (the Bloom level the topic is "
+                      "assessed at: 1-2 recall and explain, 3 apply, 4 analyse, 5-6 evaluate and create) and teach what, why, use, prior skill, measurable "
                       "target, analogy, stepwise example, common error and correction, independent transfer problem, worked key and recap."},
     "slides": {"version": "v1", "schema": SlidesOut, "max_output": 6000,
                "task": "From VERIFIED_LESSON return ordered slides with title, layoutId, concise blocks, speakerNotes, visualSpec, "
