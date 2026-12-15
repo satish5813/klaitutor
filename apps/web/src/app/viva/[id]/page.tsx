@@ -9,7 +9,7 @@ import { ApiErr, call, upload } from "@/lib/api";
 import { useQuery } from "@/lib/hooks";
 
 type Turn = { id: string; n: number; node: string; level: string; prompt_kind: string; prompt: string; answer: string | null; correct?: boolean | null; key_ideas?: string; corrected: boolean };
-type Viva = { id: string; kind: "practice" | "assessed"; status: string; language: string; mode: string; offering_id: string; nodes: { id: string; name: string }[];
+type Viva = { id: string; kind: "practice" | "assessed"; status: string; language: string; mode: string; offering_id: string; nodes: { id: string; name: string }[]; title?: string | null;
   current: { turn_id: string; n: number; prompt: string; prompt_kind: string; level: string; node: string; node_name: string; repeats: number; needs_confirmation: boolean; transcript: string | null; confidence: number | null } | null;
   turns: Turn[]; transcription: { server: { available: boolean; reason: string } }; result: { summary?: Record<string, { highest: string | null }>; marks?: number; total?: number; message?: string; note?: string } | null };
 
@@ -148,7 +148,7 @@ export default function Page() {
       <div className="mx-auto max-w-2xl space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div><p className="text-xs font-bold uppercase text-teal">{v!.kind === "assessed" ? "Viva" : "Practice viva"}</p>
-            <h1 className="text-xl font-bold">{v!.nodes.map((n) => n.name).join(" · ")}</h1></div>
+            <h1 className="text-xl font-bold">{v!.title ?? v!.nodes.map((n) => n.name).join(" · ")}</h1></div>
           {v!.status === "in_progress" && <Button size="sm" variant="ghost" onClick={async () => setLive(await call<Viva>("POST", `/api/v1/viva/${v!.id}/finish`))}>Finish now</Button>}
         </div>
         {cur ? (

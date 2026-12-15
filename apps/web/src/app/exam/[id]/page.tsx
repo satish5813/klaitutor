@@ -67,12 +67,9 @@ function Runner({ s, onDone }: { s: Session; onDone: (s: Session) => void }) {
   const [err, setErr] = useState<ApiErr>();
   const [big, setBig] = useState(false);
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const pending = useRef<Record<string, Record<string, unknown>>>({});  // answers typed but not yet sent
   const seen = useRef(0);
   const q = qs[i];
-
-  const submit = useCallback(async () => {
-    try { onDone(await call<Session>("POST", `/api/v1/sessions/${s.id}/submit`)); } catch (e) { setErr(e as ApiErr); }
-  }, [s.id, onDone]);
 
   const persist = useCallback(async (id: string, body: Record<string, unknown>) => {
     setSave({ state: "saving" });
@@ -88,15 +85,26 @@ function Runner({ s, onDone }: { s: Session; onDone: (s: Session) => void }) {
     }
   }, [s.id, onDone]);
 
+  const later = (id: string, body: Record<string, unknown>, ms: number) => {
+    clearTimeout(timers.current[id]);
+    pending.current[id] = body;
+    timers.current[id] = setTimeout(() => { delete pending.current[id]; persist(id, body); }, ms);
+  };
+  const submit = useCallback(async () => {
+    const waiting = Object.entries(pending.current);  // save the last answers before submitting, so a quick Submit never loses one
+    pending.current = {};
+    waiting.forEach(([id]) => clearTimeout(timers.current[id]));
+    await Promise.all(waiting.map(([id, body]) => persist(id, body)));
+    try { onDone(await call<Session>("POST", `/api/v1/sessions/${s.id}/submit`)); } catch (e) { setErr(e as ApiErr); }
+  }, [s.id, onDone, persist]);
   const change = (id: string, v: unknown) => {
     setVals((x) => ({ ...x, [id]: v }));
-    clearTimeout(timers.current[id]);
-    timers.current[id] = setTimeout(() => persist(id, { answer: { value: v }, explanation: expl[id] || null }), 700);
+    later(id, { answer: { value: v }, explanation: expl[id] || null }, 700);
   };
   const changeExpl = (id: string, t: string) => {
     setExpl((x) => ({ ...x, [id]: t }));
-    clearTimeout(timers.current[id]);
-    if (vals[id] !== undefined) timers.current[id] = setTimeout(() => persist(id, { answer: { value: vals[id] }, explanation: t }), 900);
+    if (vals[id] !== undefined) later(id, { answer: { value: vals[id] }, explanation: t }, 900);
+    else clearTimeout(timers.current[id]);
   };
   const flag = (id: string) => {
     const on = !flagged.includes(id);
@@ -194,8 +202,9 @@ function ResultView({ s }: { s: Session }) {
         <p className="mt-1 text-3xl font-bold">{r.percent}%</p>
         <p className="text-sm text-muted">{r.marks} of {r.total} marks{r.pending_marks ? ` · ${r.pending_marks} awaiting your teacher's marking` : ""}{s.auto_submitted ? " · submitted when time ran out" : ""}</p>
         {!!r.repeats && <p className="mt-2 rounded-lg bg-canvas p-2 text-sm">{r.repeats} question(s) were exactly ones you had answered before. They still score here, but do not count as new evidence of learning.</p>}
-        {s.kind === "set" && <div className="mt-3 flex gap-2"><Button variant="primary" disabled={busy} onClick={again}>Try another set</Button>
-          <Link className="inline-flex min-h-11 items-center rounded-xl border border-line px-4 font-semibold" href={`/practice?offering=${s.offering_id}`}>Back to practice</Link></div>}
+        {s.kind === "set" && (() => { const quiz = s.blueprint.kind === "topic" || s.blueprint.kind === "module"; return <div className="mt-3 flex gap-2">
+          <Button variant="primary" disabled={busy} onClick={again}>{quiz ? "Try the quiz again" : "Try another set"}</Button>
+          <Link className="inline-flex min-h-11 items-center rounded-xl border border-line px-4 font-semibold" href={`/${quiz ? "quizzes" : "practice"}?offering=${s.offering_id}`}>{quiz ? "Back to quizzes" : "Back to practice"}</Link></div>; })()}
       </Card>
       {!!r.evaluation?.nodes.length && <Card aria-label="What next"><h2 className="font-bold">What next</h2><ul className="mt-2 space-y-2 text-sm">{r.evaluation.nodes.map((n) => (
         <li key={n.node}><b>{ACTION_TEXT[n.action] ?? n.action}</b> · {reason(n.reason)} <Link className="text-teal underline" href={`/study/${s.offering_id}?node=${n.target}`}>open</Link></li>))}</ul></Card>}

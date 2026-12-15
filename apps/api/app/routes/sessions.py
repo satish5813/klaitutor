@@ -171,7 +171,7 @@ def assessments(offering_id: uuid.UUID, db: Session = Depends(get_db), p: Princi
         done = [a for a in mine if a.status == "finished"]
         last = done[0] if done else None
         released = bool(last and (last.kind == "set" or last.state.get("released")))
-        out.append({"id": str(bp.id), "title": bp.title, "kind": bp.kind, "controlled": bp.controlled,
+        out.append({"id": str(bp.id), "ref": bp.external_id, "title": bp.title, "kind": bp.kind, "controlled": bp.controlled,
                     "questions": sum(int(c.get("count", 1)) for c in bp.cells),
                     "nodes": list(dict.fromkeys(c["knowledge_id"] for c in bp.cells)), "duration_min": bp.duration_min if bp.controlled else None,
                     "max_attempts": bp.max_attempts, "used": len(mine), "in_progress": next((str(a.id) for a in mine if a.status == "in_progress"), None),

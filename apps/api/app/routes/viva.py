@@ -12,7 +12,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from app import diagnostic, transcribe, viva
 from app.db import get_db
 from app.errors import ApiError, not_found
-from app.models import Assignment, Attempt, Item, Offering, Response, Submission, User, VivaSession, VivaTurn
+from app.models import Assignment, Attempt, Item, KnowledgeNode, Offering, Response, Submission, User, VivaSession, VivaTurn
 from app.routes.help import controlled_in_progress
 from app.routes.study import _node, learner_version
 from app.security import Principal, audit, current_principal, load_offering
@@ -47,6 +47,20 @@ class ApproveIn(BaseModel):
 
 def _now() -> datetime:
     return datetime.now(UTC)
+
+
+def _topics_under(db: Session, vid, root: str) -> list[str]:
+    """Concepts below a module (or week) in course order; a concept is its own list."""
+    rows = list(db.scalars(select(KnowledgeNode).where(KnowledgeNode.version_id == vid).order_by(KnowledgeNode.position)))
+    kids: dict[str | None, list[KnowledgeNode]] = {}
+    for n in rows:
+        kids.setdefault(n.parent_external_id, []).append(n)
+    out, stack = [], [root]
+    while stack:
+        cur = stack.pop(0)
+        for n in kids.get(cur, []):
+            (out.append(n.external_id) if n.kind == "concept" else stack.append(n.external_id))
+    return out or [root]
 
 
 def _bank(db: Session, vid, nodes: list[str]) -> dict:
@@ -98,6 +112,7 @@ def _view(db: Session, s: VivaSession, staff: bool = False) -> dict:
         return d
     out = {"id": str(s.id), "kind": s.kind, "status": s.status, "language": s.language, "mode": s.mode, "offering_id": str(s.offering_id),
            "assignment_id": str(s.assignment_id) if s.assignment_id else None, "nodes": [{"id": n, "name": names.get(n, n)} for n in s.state.get("queue", [])],
+           "title": s.state.get("title"),
            "current": None, "turns": [tv(t) for t in turns if t.status == "scored"], "audio_seconds": s.audio_seconds,
            "transcription": {"server": transcribe.status(), "browser": True},
            "result": s.result if show else ({"message": "Your teacher reviews the viva before it counts."} if s.status == "completed" else None)}
@@ -143,8 +158,13 @@ def available(offering_id: uuid.UUID, db: Session = Depends(get_db), p: Principa
                          "status": s.status if s else None})
     mine = db.scalars(select(VivaSession).where(VivaSession.user_id == p.id, VivaSession.offering_id == off.id)
                       .order_by(VivaSession.created_at.desc()).limit(20))
-    return {"practice": [{"node": n, "name": names.get(n, n)} for n in nodes], "assessed": assessed, "transcription": transcribe.status(),
-            "sessions": [{"id": str(s.id), "kind": s.kind, "status": s.status, "nodes": s.state.get("queue", []),
+    modules = []
+    for m in db.scalars(select(KnowledgeNode).where(KnowledgeNode.version_id == vid, KnowledgeNode.kind == "module").order_by(KnowledgeNode.position)):
+        ready = [n for n in _topics_under(db, vid, m.external_id) if n in nodes]
+        if len(ready) >= 2:
+            modules.append({"node": m.external_id, "name": m.name, "topics": len(ready)})
+    return {"practice": [{"node": n, "name": names.get(n, n)} for n in nodes], "modules": modules, "assessed": assessed, "transcription": transcribe.status(),
+            "sessions": [{"id": str(s.id), "kind": s.kind, "status": s.status, "nodes": s.state.get("queue", []), "title": s.state.get("title"),
                           "created_at": s.created_at.isoformat()} for s in mine]}
 
 
@@ -169,15 +189,18 @@ def start(body: StartIn, db: Session = Depends(get_db), p: Principal = Depends(c
             raise ApiError(409, "viva_done", "You have already completed this viva")
         nodes, kind = list(a.node_ids), "assessed"
     elif body.node_id:
-        _node(db, vid, body.node_id)
+        root = _node(db, vid, body.node_id)
+        nodes, kind = _topics_under(db, vid, body.node_id), "practice"
         prior = db.scalar(select(VivaSession).where(VivaSession.user_id == p.id, VivaSession.kind == "practice", VivaSession.status == "in_progress",
                                                     VivaSession.offering_id == off.id))
-        if prior and prior.state.get("queue") == [body.node_id]:
+        if prior and prior.state.get("nodes", prior.state.get("queue")) == nodes:
             return _view(db, prior)
-        nodes, kind = [body.node_id], "practice"
     else:
         raise ApiError(422, "target_required", "Choose a concept or an assignment")
-    st = viva.first(viva.start(nodes, _bank(db, vid, nodes)))
+    st = viva.first(viva.start(nodes, _bank(db, vid, nodes), max_turns=max(viva.MAX_TURNS, 2 * len(nodes) + 2)))
+    st["nodes"] = nodes
+    if body.node_id and root.kind != "concept":
+        st["title"] = f"Module viva: {root.name}"
     if not st["node"]:
         raise ApiError(409, "no_questions", "There are no approved viva questions for this yet")
     s = VivaSession(tenant_id=p.tenant_id, user_id=p.id, offering_id=off.id, version_id=vid, assignment_id=body.assignment_id, kind=kind,

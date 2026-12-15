@@ -118,7 +118,7 @@ def _mine(db: Session, p: Principal, a: Assignment, off: Offering) -> list[Submi
 @router.get("/offerings/{offering_id}/assignments")
 def list_assignments(offering_id: uuid.UUID, kind: str | None = None, db: Session = Depends(get_db), p: Principal = Depends(current_principal)):
     off, vid = learner_version(db, p, offering_id)
-    q = select(Assignment).where(Assignment.version_id == vid).order_by(Assignment.title)
+    q = select(Assignment).where(Assignment.version_id == vid).order_by(Assignment.external_id)  # author order: A-M1, A-M2, …
     q = q.where(Assignment.kind == "lab") if kind == "lab" else q.where(Assignment.kind != "lab") if kind == "work" else q
     out = []
     for a in db.scalars(q):

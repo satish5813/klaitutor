@@ -1029,3 +1029,21 @@ adapter stays in place, unused unless configured.
 - Theme change (user request): red was too strong, so the brand colour is now deep navy (`--color-brand` #1e3a66, panels
   #13213c with soft blue/teal light); red appears only inside the logo. Sign-in is one centred card (brand side + form) that
   fits without scrolling at 1440×900, 1152×648 (zoomed laptop) and phone; the brand side hides on phones.
+
+## Coursework: topic and module quizzes, module assignments, module viva (2026-12-15)
+- Gap found before a review: the demo release had no tests, assignments or viva questions, so Coursework showed empty states.
+  The features existed; the content for this course did not. A local, git-ignored script (`apps/api/var/scripts/`) now adds,
+  from the approved notes and question bank: one practice quiz per topic (4–5 MCQs across Bloom levels, worked examples
+  excluded), one practice quiz per module (two questions per topic), one written assignment per module with its own rubric,
+  the SQL lab, and definition + application viva questions for every concept (keyword-scored, demo-labelled). Re-running it
+  changes nothing.
+- Coursework → **Quizzes** (new first tab; the Coursework nav opens it): module quizzes in course order, each with its topic
+  quizzes on demand. All untimed, unlimited tries, never counted; worked solution for every question after each try. Practice
+  page points to them instead of listing 44 rows.
+- **Module viva**: a viva can start on a module; it asks each concept in turn (definition, then application when right), with
+  a per-session turn cap (2 per concept + 2) so every concept is reached. Titled "Module viva: …", resumes if left open, and is
+  offered only for modules with two or more concepts ready. Policy self-check and `test_45_module_viva.py` cover it.
+- Fix: submitting a test right after answering could drop the last answer (saves wait 0.7 s). Submit now sends any waiting
+  answers first. Assignments list in author order (module assignments first). Quiz results lead back to Quizzes.
+- Results: API 214 passed, ruff/tsc/eslint/vitest clean, Playwright 10 passed. Walked through as a learner: quizzes, module quiz
+  with a quick submit (no answer lost), assignments, module viva typed answers; test rows removed afterwards.

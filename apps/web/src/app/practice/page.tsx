@@ -8,14 +8,13 @@ import type { Suggestion } from "@/components/help-dialog";
 import { PracticePanel } from "@/components/practice-panel";
 import { StudentShell } from "@/components/shell";
 import type { SyllabusMapT } from "@/components/syllabus-map";
-import { Badge, Button, Card, Dialog, Empty, ErrorState, inputCls, Loading, PageHeader } from "@/components/ui";
+import { Button, Card, Dialog, Empty, ErrorState, inputCls, Loading, PageHeader } from "@/components/ui";
+import { type Item, TestRow as Row } from "@/components/test-row";
 import { ApiErr, call } from "@/lib/api";
 import { useQuery } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 import type { MapData } from "@/lib/map";
 
-type Item = { id: string; title: string; kind: string; controlled: boolean; questions: number; nodes: string[]; duration_min: number | null; max_attempts: number | null;
-  used: number; in_progress: string | null; last: number | null; last_id: string | null; awaiting_release: boolean; proctoring?: { mode: string } };
 type List = { accommodations: { extra_time_pct?: number }; items: Item[] };
 type Enr = { offering_id: string; course_code: string; course_title: string };
 
@@ -40,26 +39,6 @@ function MyReviews() {
             <Button size="sm">Send appeal</Button></form>}</li>))}</ul>
       {err && <ErrorState error={err} />}
     </Card>
-  );
-}
-
-const KIND: Record<string, string> = { micro: "Micro-check", topic: "Topic test", module: "Module test", major: "Major test", final: "Final exam" };
-
-function Row({ it, name, onStart, busy }: { it: Item; name: (n: string) => string; onStart: (it: Item) => void; busy: boolean }) {
-  const left = it.max_attempts === null ? null : it.max_attempts - it.used;
-  return (
-    <li className="flex flex-wrap items-center justify-between gap-3 py-3">
-      <div className="min-w-0">
-        <p className="font-semibold">{it.title} <Badge tone={it.controlled ? "lavender" : "teal"}>{KIND[it.kind] ?? it.kind}</Badge></p>
-        <p className="text-xs text-muted">{it.nodes.map(name).join(" · ")} · {it.questions} question{it.questions === 1 ? "" : "s"}
-          {it.duration_min ? ` · ${it.duration_min} min` : " · untimed"}{left === null ? " · unlimited tries" : ` · ${left} of ${it.max_attempts} attempt(s) left`}</p>
-        {it.last !== null && <p className="text-xs">Last result: <b>{it.last}%</b> {it.last_id && <Link className="text-teal underline" href={`/exam/${it.last_id}`}>review</Link>}</p>}
-        {it.awaiting_release && <p className="text-xs">Submitted · results after your teacher releases them {it.last_id && <Link className="text-teal underline" href={`/exam/${it.last_id}`}>view</Link>}</p>}
-      </div>
-      {it.in_progress ? <Link href={`/exam/${it.in_progress}`} className="inline-flex min-h-11 items-center rounded-xl bg-teal px-4 font-semibold text-white hover:bg-teal-strong">Continue</Link>
-        : left === 0 ? <span className="text-sm text-muted">No attempts left</span>
-        : <Button variant={it.controlled ? "secondary" : "primary"} disabled={busy} onClick={() => onStart(it)}>{it.used && !it.controlled ? "Try again" : "Start"}</Button>}
-    </li>
   );
 }
 
@@ -136,7 +115,8 @@ function Course({ o, node }: { o: string; node: string | null }) {
 
   if (list.loading) return <Loading />;
   if (list.error) return <ErrorState error={list.error} onRetry={list.reload} />;
-  const sets = list.data!.items.filter((i) => !i.controlled), tests = list.data!.items.filter((i) => i.controlled);
+  const quizzes = list.data!.items.filter((i) => !i.controlled && (i.kind === "topic" || i.kind === "module")).length;
+  const sets = list.data!.items.filter((i) => !i.controlled && i.kind !== "topic" && i.kind !== "module"), tests = list.data!.items.filter((i) => i.controlled);
   const extra = list.data!.accommodations.extra_time_pct ?? 0;
   return (
     <div className="space-y-4">
@@ -151,12 +131,15 @@ function Course({ o, node }: { o: string; node: string | null }) {
       )}
       {err && <ErrorState error={err} />}
       {!node && <Topics o={o} />}
-      <Card aria-label="Practice sets">
+      {!!quizzes && <Card aria-label="Quizzes" className="flex flex-wrap items-center justify-between gap-3">
+        <div><h2 className="font-bold">Topic and module quizzes</h2><p className="text-sm text-muted">{quizzes} practice quizzes, unlimited tries. They live under Coursework.</p></div>
+        <Link href={`/quizzes?offering=${o}`} className="inline-flex min-h-11 items-center rounded-xl bg-teal px-4 font-semibold text-white hover:bg-teal-strong">Open quizzes</Link></Card>}
+      {(!!sets.length || !quizzes) && <Card aria-label="Practice sets">
         <h2 className="font-bold">Practice sets and micro-checks</h2>
         <p className="text-xs text-muted">Unlimited tries. A wrong answer is a chance to learn: you see worked solutions after each set. Nothing here counts towards marks.</p>
         {sets.length ? <ul className="divide-y divide-line">{sets.map((it) => <Row key={it.id} it={it} name={name} onStart={start} busy={busy} />)}</ul>
           : <Empty title="No practice sets yet" />}
-      </Card>
+      </Card>}
       <Card aria-label="Tests">
         <h2 className="font-bold">Tests</h2>
         <p className="text-xs text-muted">Timed by the server, with limited attempts. Hints and Ask Teacher pause during a test. Results appear when your teacher releases them.

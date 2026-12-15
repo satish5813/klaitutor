@@ -13,7 +13,7 @@ import { Loading } from "./ui";
 const STUDENT_NAV: { href: string; label: string; icon: LucideIcon; match: RegExp }[] = [
   { href: "/learn", label: "Home", icon: House, match: /^\/(learn|study|revise)/ },
   { href: "/practice", label: "Practice", icon: PencilLine, match: /^\/(practice|exam|ladder)/ },
-  { href: "/assignments", label: "Coursework", icon: ClipboardList, match: /^\/(assignments|labs|viva)/ },
+  { href: "/quizzes", label: "Coursework", icon: ClipboardList, match: /^\/(quizzes|assignments|labs|viva)/ },
   { href: "/ask", label: "Ask Teacher", icon: MessageCircleQuestion, match: /^\/ask/ },
   { href: "/progress", label: "Progress", icon: ChartNoAxesColumn, match: /^\/progress/ },
 ];

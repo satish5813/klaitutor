@@ -1,13 +1,14 @@
 import Link from "next/link";
-import { ClipboardList, FlaskConical, Mic } from "lucide-react";
+import { ClipboardList, FlaskConical, ListChecks, Mic } from "lucide-react";
 
 const TABS = [
+  { href: "/quizzes", label: "Quizzes", icon: ListChecks },
   { href: "/assignments", label: "Assignments", icon: ClipboardList },
   { href: "/labs", label: "Labs", icon: FlaskConical },
   { href: "/viva", label: "Viva", icon: Mic },
 ];
 
-/** One strip for the three kinds of coursework, so they read as one place. */
+/** One strip for the kinds of coursework, so they read as one place. */
 export function CourseworkTabs({ current, o }: { current: string; o?: string }) {
   return (
     <nav aria-label="Coursework" className="mb-6 flex gap-1 overflow-x-auto rounded-full border border-line bg-surface p-1 sm:w-fit">

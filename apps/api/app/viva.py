@@ -24,11 +24,12 @@ def score(answer: str, accept_any: list[list[str]]) -> bool | None:
     return all(any(re.search(rf"(?<![\w.]){re.escape(normalise(w))}(?![\w])", t) for w in group) for group in accept_any)
 
 
-def start(nodes: list[str], bank: dict[str, dict[str, str]]) -> dict:
-    """bank: {node: {level: item_id}}. Concepts without a definition question are skipped."""
+def start(nodes: list[str], bank: dict[str, dict[str, str]], max_turns: int = MAX_TURNS) -> dict:
+    """bank: {node: {level: item_id}}. Concepts without a definition question are skipped. A module viva passes a larger
+    max_turns so every concept in it gets asked."""
     queue = [n for n in nodes if bank.get(n, {}).get("definition")]
     return {"policy": POLICY, "queue": queue, "bank": bank, "node": None, "level": None, "follow_up_used": False, "done": [], "turns": 0,
-            "outcome": {}}
+            "outcome": {}, "max_turns": max_turns}
 
 
 def first(st: dict) -> dict:
@@ -37,7 +38,7 @@ def first(st: dict) -> dict:
 
 def _next_node(st: dict) -> dict:
     remaining = [n for n in st["queue"] if n not in st["done"]]
-    if not remaining or st["turns"] >= MAX_TURNS:
+    if not remaining or st["turns"] >= st.get("max_turns", MAX_TURNS):
         st["node"], st["level"] = None, None
         return st
     st["node"], st["level"], st["follow_up_used"] = remaining[0], "definition", False
@@ -52,12 +53,12 @@ def advance(st: dict, correct: bool | None) -> tuple[dict, str]:
     if correct:
         out["levels"][level] = True
         nxt = LEVELS.index(level) + 1
-        if nxt < len(LEVELS) and st["bank"][node].get(LEVELS[nxt]) and st["turns"] < MAX_TURNS:
+        if nxt < len(LEVELS) and st["bank"][node].get(LEVELS[nxt]) and st["turns"] < st.get("max_turns", MAX_TURNS):
             st["level"], st["follow_up_used"] = LEVELS[nxt], False
             out["reached"] = LEVELS[nxt]
             return st, "question"
         st["done"].append(node)
-    elif not st["follow_up_used"] and st["turns"] < MAX_TURNS:
+    elif not st["follow_up_used"] and st["turns"] < st.get("max_turns", MAX_TURNS):
         st["follow_up_used"] = True
         return st, "follow_up"
     else:
@@ -87,6 +88,10 @@ if __name__ == "__main__":
     assert (s["node"], s["level"]) == ("N", "definition")
     s, k = advance(s, True)
     assert (k, s["level"]) == ("question", "application")  # a right definition leads to an application question
+    m = first(start(["N", "M"], b, max_turns=2))
+    m, _ = advance(m, True)
+    m, k2 = advance(m, True)
+    assert k2 == "end" and m["max_turns"] == 2  # the per-session cap ends the viva
     s, k = advance(s, False)
     assert k == "follow_up"
     s, k = advance(s, False)
