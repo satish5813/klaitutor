@@ -2,11 +2,12 @@
 import { useState } from "react";
 import type { Suggestion } from "@/components/help-dialog";
 import { Question, type QuestionView } from "@/components/question";
+import { GapReport, type GapReportT } from "@/components/gap-report";
 import { Button, Card, ErrorState } from "@/components/ui";
 import { type ApiErr, call } from "@/lib/api";
 
 type Feedback = { correct: boolean | null; hint?: string; solution?: string; message?: string; moved_on?: boolean; suggest?: Suggestion };
-type Att = { id: string; status: string; question: QuestionView | null; feedback?: Feedback; result?: { answered: number; correct: number } | null };
+type Att = { id: string; status: string; question: QuestionView | null; feedback?: Feedback; result?: { answered: number; correct: number; report?: GapReportT } | null };
 
 /** Independent check: practice questions with hints after a miss and a method suggestion after repeated misses. */
 export function PracticePanel({ offering, node, onSuggest }: { offering: string; node: string; onSuggest: (s: Suggestion) => void }) {
@@ -35,7 +36,10 @@ export function PracticePanel({ offering, node, onSuggest }: { offering: string;
             {gap && <Button disabled={busy} onClick={() => start(true)}>Practise anyway</Button>}</div>
         </div>
       ) : att.status === "finished" ? (
-        <p>Done: {att.result?.correct ?? 0} of {att.result?.answered ?? 0} right. Your progress page shows what this means for this concept.</p>
+        <div className="space-y-3">
+          <p>Done: {att.result?.correct ?? 0} of {att.result?.answered ?? 0} right.</p>
+          {att.result?.report && <GapReport r={att.result.report} topicHref={(n) => `/study/${offering}/lesson/${encodeURIComponent(n)}`} />}
+        </div>
       ) : (
         <div className="space-y-4">
           {fb && (
@@ -46,6 +50,7 @@ export function PracticePanel({ offering, node, onSuggest }: { offering: string;
               {fb.suggest && <Button size="sm" className="mt-2" onClick={() => onSuggest({ ...fb.suggest!, hold: false })}>See another way in</Button>}
             </div>
           )}
+          {att.question?.stage && <p className="text-sm font-semibold text-muted">{({ easy: "Easy", medium: "Medium", hard: "Hard" } as const)[att.question.stage]} question</p>}
           {att.question ? <Question key={`${att.question.id}:${fb?.hint ?? ""}`} q={att.question} busy={busy} submitLabel="Check my answer"
             onSubmit={(a) => run(() => call<Att>("POST", `/api/v1/attempts/${att.id}/responses`, { item_id: att.question!.id, answer: a }))} />
             : <p>No more questions for now.</p>}

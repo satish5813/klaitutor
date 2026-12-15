@@ -1,6 +1,10 @@
 """Deterministic source extraction. Treats every document as untrusted data."""
 import io
+import os
 import re
+import shutil
+import subprocess
+import tempfile
 import zipfile
 from html import unescape
 from html.parser import HTMLParser
@@ -13,6 +17,24 @@ MAX_UNZIPPED = 200 * 1024 * 1024
 CODE_RE = re.compile(r"\b\d{2}[A-Z]{2,4}\d{3,4}[A-Z]?\b")
 SUPPORTED_TEXT = (".txt", ".md", ".csv")
 HTML_EXT = (".html", ".htm")
+OCR_TIMEOUT_S = 60
+
+
+def ocr_available() -> bool:
+    return bool(shutil.which("pdftoppm") and shutil.which("tesseract"))
+
+
+def ocr_page(data: bytes, page_no: int, lang: str = "eng") -> str:
+    """Text of one scanned PDF page: render it (pdftoppm, 300 dpi) and recognise it (tesseract). Local tools, no network;
+    the temporary files are removed straight after."""
+    with tempfile.TemporaryDirectory() as tmp:
+        src, out = os.path.join(tmp, "in.pdf"), os.path.join(tmp, "page")
+        with open(src, "wb") as fh:
+            fh.write(data)
+        subprocess.run(["pdftoppm", "-f", str(page_no), "-l", str(page_no), "-r", "300", "-gray", "-png", "-singlefile", src, out],
+                       capture_output=True, timeout=OCR_TIMEOUT_S, check=True)
+        return subprocess.run(["tesseract", out + ".png", "stdout", "-l", lang, "--psm", "6"], capture_output=True,
+                              timeout=OCR_TIMEOUT_S, check=True).stdout.decode("utf-8", "ignore")
 
 
 class Unsafe(Exception):
@@ -151,8 +173,8 @@ class _Html(HTMLParser):
         elif tag == "table":
             self.flush()
             self.tables.append([])
-        elif tag in self.BLOCK:
-            self.flush()
+        elif tag in self.BLOCK or (tag == "span" and re.search(r"\b(chip|badge|pill|tag)s?\b", dict(attrs).get("class") or "")):
+            self.flush()  # fact chips ("LTPS 0-0-6-0", "2 credits") are separate items, not one run-on line
             if tag == "li":
                 self.line = "- "
 
@@ -210,7 +232,20 @@ def _xml_text(xml: str, tag: str) -> str:
     return unescape(" ".join(re.findall(rf"<{tag}[^>]*>([^<]*)</{tag}>", xml)))
 
 
-def extract(data: bytes, kind: str) -> tuple[list[dict], list[str]]:
+def _ocr(data: bytes, pages: list[dict], limit: int | None) -> None:
+    """Fill scanned pages with OCR text when the local OCR tools exist. OCR pages stay flagged for a human check."""
+    if not ocr_available():
+        return
+    for pg in [p for p in pages if "low_text_scan" in p["flags"]][:limit]:
+        try:
+            text = ocr_page(data, pg["page_no"]).replace("\x00", "").strip()
+        except (subprocess.SubprocessError, OSError):
+            continue
+        if len(text) >= LOW_TEXT:
+            pg.update(text=text, method="ocr", flags=["ocr_check_text"], tables=_tables(text))
+
+
+def extract(data: bytes, kind: str, ocr_limit: int | None = None) -> tuple[list[dict], list[str]]:
     if kind == "pdf":
         try:
             reader = PdfReader(io.BytesIO(data))
@@ -229,6 +264,7 @@ def extract(data: bytes, kind: str) -> tuple[list[dict], list[str]]:
             if found:
                 for pg in pages:
                     pg["tables"] = [rows for no, rows in found if no == pg["page_no"]]
+            _ocr(data, pages, ocr_limit)
             return pages, []
         except (PdfReadError, ValueError, KeyError) as e:
             if "password" in str(e).lower() or "encrypt" in str(e).lower():

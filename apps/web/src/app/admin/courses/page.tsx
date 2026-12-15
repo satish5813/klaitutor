@@ -12,7 +12,7 @@ export default function Courses() {
       <PageHeader eyebrow="Courses" title="Courses">
         {hasRole(me, "admin", "coordinator") && <Link href="/admin/courses/new" className="rounded-xl bg-teal px-4 py-2 font-semibold text-white">New course</Link>}
       </PageHeader>
-      <CourseCards />
+      <CourseCards manage />
     </AdminShell>
   );
 }

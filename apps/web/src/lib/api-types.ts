@@ -492,6 +492,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/handout-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Handout Preview
+         * @description Read course details from the handout PDF before the course exists. Nothing is saved: the form shows what was
+         *     found (with page) for staff to check, and the same file is attached as the handout when the course is created.
+         */
+        post: operations["handout_preview_api_v1_courses_handout_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/hide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hide Course
+         * @description Hide a course from the staff course lists (Home, Courses) or bring it back. Nothing is deleted; enrolled students keep access.
+         */
+        post: operations["hide_course_api_v1_courses__course_id__hide_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/versions/{version_id}/steps": {
         parameters: {
             query?: never;
@@ -1120,6 +1161,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/versions/{version_id}/autopilot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Autopilot Start
+         * @description Run every course step automatically up to the final staff review. Safe to call again: finished parts are skipped.
+         */
+        post: operations["autopilot_start_api_v1_versions__version_id__autopilot_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/versions/{version_id}/ai-read/apply": {
         parameters: {
             query?: never;
@@ -1680,6 +1741,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/offerings/{offering_id}/syllabus-map": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Syllabus Map */
+        get: operations["syllabus_map_api_v1_offerings__offering_id__syllabus_map_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/nodes/{node_id}/context": {
         parameters: {
             query?: never;
@@ -1706,6 +1784,26 @@ export interface paths {
         };
         /** Overview */
         get: operations["overview_api_v1_diagnostic_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ladder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ladder Overview
+         * @description The topic's levels, where the learner stands, and the next step (exam, notes, prerequisite check, retake).
+         */
+        get: operations["ladder_overview_api_v1_ladder_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1776,6 +1874,63 @@ export interface paths {
         put?: never;
         /** Finish */
         post: operations["finish_api_v1_attempts__attempt_id__finish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attempts/{attempt_id}/proctor/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Proctor Event
+         * @description Browser events during a proctored topic exam (full screen, screen share, camera, tab). Recorded for a person to review; never scored.
+         */
+        post: operations["proctor_event_api_v1_attempts__attempt_id__proctor_events_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/faculty/offerings/{offering_id}/written-answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Written Answers
+         * @description Written answers from topic exams: waiting for a mark (default) or already marked.
+         */
+        get: operations["written_answers_api_v1_faculty_offerings__offering_id__written_answers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/faculty/responses/{response_id}/mark": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Mark */
+        put: operations["mark_api_v1_faculty_responses__response_id__mark_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2618,6 +2773,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/proctoring/courses/{course_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Configure Topic
+         * @description Proctoring for a course's topic exams (the prerequisite check is never proctored).
+         */
+        put: operations["configure_topic_api_v1_admin_proctoring_courses__course_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/faculty/incidents": {
         parameters: {
             query?: never;
@@ -3060,6 +3235,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/versions/{version_id}/course-map": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Course Map */
+        get: operations["course_map_api_v1_versions__version_id__course_map_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/versions/{version_id}/topic-board": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Topic Board */
+        get: operations["topic_board_api_v1_versions__version_id__topic_board_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/versions/{version_id}/topics/{node_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Topic Detail */
+        get: operations["topic_detail_api_v1_versions__version_id__topics__node_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/versions/{version_id}/topics/{node_id}/quiz-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Quiz Check
+         * @description Try a topic's questions as a learner would: score by key, then the same staged gap report learners get. Nothing is stored.
+         */
+        post: operations["quiz_check_api_v1_versions__version_id__topics__node_id__quiz_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3264,6 +3510,14 @@ export interface components {
             /** Seconds */
             seconds: number;
         };
+        /** Body_handout_preview_api_v1_courses_handout_preview_post */
+        Body_handout_preview_api_v1_courses_handout_preview_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
         /** Body_read_sheet_api_v1_admin_directory_sheet_post */
         Body_read_sheet_api_v1_admin_directory_sheet_post: {
             /**
@@ -3435,6 +3689,16 @@ export interface components {
             assessment?: {
                 [key: string]: unknown;
             };
+            /**
+             * Prerequisite
+             * @default
+             */
+            prerequisite: string;
+            /**
+             * From Handout
+             * @default false
+             */
+            from_handout: boolean;
         };
         /** Criterion */
         Criterion: {
@@ -3463,6 +3727,13 @@ export interface components {
              * @default
              */
             comment: string;
+        };
+        /** CriterionScore */
+        CriterionScore: {
+            /** Id */
+            id: string;
+            /** Score */
+            score: number;
         };
         /** DecideIn */
         DecideIn: {
@@ -3644,6 +3915,11 @@ export interface components {
             /** Format */
             format?: string | null;
         };
+        /** HideIn */
+        HideIn: {
+            /** Hidden */
+            hidden: boolean;
+        };
         /** InterventionIn */
         InterventionIn: {
             /** Status */
@@ -3795,6 +4071,16 @@ export interface components {
             /** Mappings */
             mappings?: components["schemas"]["MapRow"][];
         };
+        /** MarkIn */
+        MarkIn: {
+            /** Criteria */
+            criteria: components["schemas"]["CriterionScore"][];
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
         /** MasteryPolicy */
         MasteryPolicy: {
             /** Applicable */
@@ -3938,6 +4224,8 @@ export interface components {
             text: string;
             /** Target Btl */
             target_btl?: number | null;
+            /** Pos */
+            pos?: string[];
         };
         /** OutcomeRow */
         OutcomeRow: {
@@ -4201,6 +4489,13 @@ export interface components {
              */
             offering_ids: string[];
         };
+        /** QuizCheckIn */
+        QuizCheckIn: {
+            /** Answers */
+            answers: {
+                [key: string]: number | null;
+            };
+        };
         /** ReconcileIn */
         ReconcileIn: {
             /** Actual Paise */
@@ -4379,6 +4674,36 @@ export interface components {
             /** Ends On */
             ends_on?: string | null;
         };
+        /** TopicConfigIn */
+        TopicConfigIn: {
+            /** Mode */
+            mode: string;
+            /**
+             * Camera
+             * @default false
+             */
+            camera: boolean;
+            /**
+             * Microphone
+             * @default false
+             */
+            microphone: boolean;
+            /**
+             * Alternative
+             * @default events
+             */
+            alternative: string;
+            /**
+             * Screen
+             * @default false
+             */
+            screen: boolean;
+            /**
+             * Fullscreen
+             * @default false
+             */
+            fullscreen: boolean;
+        };
         /** TurnIn */
         TurnIn: {
             /**
@@ -4485,6 +4810,11 @@ export interface components {
              * @default diagnostic
              */
             kind: string;
+            /**
+             * Mode
+             * @default topic
+             */
+            mode: string;
             /** Node Id */
             node_id: string;
             /** Return To */
@@ -4496,6 +4826,16 @@ export interface components {
              * @default false
              */
             override: boolean;
+            /**
+             * Notice Accepted
+             * @default false
+             */
+            notice_accepted: boolean;
+            /**
+             * Devices
+             * @default none
+             */
+            devices: string;
         };
         /** ApproveIn */
         app__routes__doubts__ApproveIn: {
@@ -5449,6 +5789,74 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    handout_preview_api_v1_courses_handout_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_handout_preview_api_v1_courses_handout_preview_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    hide_course_api_v1_courses__course_id__hide_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HideIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6821,6 +7229,37 @@ export interface operations {
             };
         };
     };
+    autopilot_start_api_v1_versions__version_id__autopilot_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     ai_read_apply_api_v1_versions__version_id__ai_read_apply_post: {
         parameters: {
             query?: never;
@@ -8109,6 +8548,37 @@ export interface operations {
             };
         };
     };
+    syllabus_map_api_v1_offerings__offering_id__syllabus_map_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                offering_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     node_context_api_v1_nodes__node_id__context_get: {
         parameters: {
             query: {
@@ -8143,6 +8613,38 @@ export interface operations {
         };
     };
     overview_api_v1_diagnostic_get: {
+        parameters: {
+            query: {
+                offering_id: string;
+                node: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ladder_overview_api_v1_ladder_get: {
         parameters: {
             query: {
                 offering_id: string;
@@ -8283,6 +8785,109 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    proctor_event_api_v1_attempts__attempt_id__proctor_events_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attempt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProctorEventIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    written_answers_api_v1_faculty_offerings__offering_id__written_answers_get: {
+        parameters: {
+            query?: {
+                marked?: boolean;
+            };
+            header?: never;
+            path: {
+                offering_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_api_v1_faculty_responses__response_id__mark_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                response_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkIn"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -9926,6 +10531,41 @@ export interface operations {
             };
         };
     };
+    configure_topic_api_v1_admin_proctoring_courses__course_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TopicConfigIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     queue_api_v1_faculty_incidents_get: {
         parameters: {
             query: {
@@ -10713,6 +11353,136 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    course_map_api_v1_versions__version_id__course_map_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    topic_board_api_v1_versions__version_id__topic_board_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    topic_detail_api_v1_versions__version_id__topics__node_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    quiz_check_api_v1_versions__version_id__topics__node_id__quiz_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuizCheckIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
             };
             /** @description Validation Error */
             422: {

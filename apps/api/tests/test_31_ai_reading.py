@@ -58,7 +58,7 @@ def test_live_reading_is_metered_and_never_makes_official_facts(db, monkeypatch)
     db.commit()
     assert c.put(f"{API}/admin/ai", json={"mode": "live"}).json()["mode"] == "live"
     est = c.post(f"{API}/admin/ai/estimate", json={"template": "write", "calls": 2}).json()
-    assert Decimal(est["cost_paise"]) == Decimal("6000") * Decimal("0.0025") + Decimal("12000") * Decimal("0.02")  # ₹25 / ₹200 per million
+    assert Decimal(est["cost_paise"]) == Decimal("6000") * Decimal("0.0025") + Decimal("16000") * Decimal("0.02")  # ₹25 / ₹200 per million
     seen = {}
 
     def fake(key, model, system, user, max_output):

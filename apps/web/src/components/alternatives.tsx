@@ -245,22 +245,28 @@ export function Trace({ content, pos, onPos }: Props<TraceT>) {
 
 /* ------------------------------------------------------------------ mind map */
 type MindT = { title: string; center: string; branches: { label: string; children: string[] }[] };
+const TONES = ["border-teal bg-teal-soft", "border-lavender-strong bg-lavender", "border-st-developing bg-st-developing/10", "border-st-verified bg-st-verified/10",
+  "border-ink bg-canvas", "border-teal-strong bg-white"];
+/** A left-to-right tree: the idea, then one row per branch with its points. Nothing is cut or overlapped at any width. */
 export function MindMap({ content }: { content: MindT }) {
-  const n = content.branches.length;
   return (
-    <svg viewBox="0 0 720 420" role="img" aria-label={`Mind map of ${content.center}: ${content.branches.map((b) => `${b.label} (${b.children.join(", ")})`).join("; ")}`} className="w-full max-w-3xl rounded-xl border border-line bg-white">
-      {content.branches.map((b, k) => {
-        const a = (k / n) * 2 * Math.PI - Math.PI / 2, bx = 360 + Math.cos(a) * 170, by = 210 + Math.sin(a) * 130;
-        return (
-          <g key={b.label}>
-            <line x1="360" y1="210" x2={bx} y2={by} className="stroke-teal" strokeWidth="2" />
-            <rect x={bx - 60} y={by - 18} width="120" height="36" rx="18" className="fill-[#e6f2f1] stroke-teal" />
-            <text x={bx} y={by + 5} textAnchor="middle" className="fill-current text-[14px] font-bold">{b.label}</text>
-            {b.children.map((c, j) => <text key={c} x={bx} y={by + 36 + j * 18} textAnchor="middle" className="fill-current text-[12px]">{c}</text>)}
-          </g>);
-      })}
-      <circle cx="360" cy="210" r="42" className="fill-ink" /><text x="360" y="215" textAnchor="middle" className="fill-white text-[16px] font-bold">{content.center}</text>
-    </svg>
+    <figure className="rounded-2xl border border-line bg-white p-4 sm:p-6"
+      aria-label={`Mind map of ${content.center}: ${content.branches.map((b) => `${b.label} (${b.children.join(", ")})`).join("; ")}`}>
+      <div className="grid items-center gap-4 md:grid-cols-[minmax(9rem,14rem)_1fr]">
+        <p className="rounded-2xl bg-ink px-5 py-4 text-center text-lg font-semibold leading-snug text-white">{content.center}</p>
+        <ul className="space-y-3 border-l-[3px] border-teal/50 pl-5 md:pl-6">
+          {content.branches.map((b, k) => (
+            <li key={b.label} className="relative">
+              <span aria-hidden="true" className="absolute -left-5 top-5 h-[3px] w-5 bg-teal/50 md:-left-6 md:w-6" />
+              <div className={`rounded-xl border-l-4 p-3 ${TONES[k % TONES.length]}`}>
+                <p className="font-semibold">{b.label}</p>
+                {b.children.length > 0 && <ul className="mt-1.5 space-y-1 text-sm">{b.children.map((c) => <li key={c} className="flex gap-2"><span aria-hidden="true" className="text-muted">•</span>{c}</li>)}</ul>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </figure>
   );
 }
 

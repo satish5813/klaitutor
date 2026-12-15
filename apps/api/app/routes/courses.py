@@ -1,4 +1,5 @@
 import hashlib
+import logging
 import uuid
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
@@ -7,13 +8,14 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app import extraction, jobs, storage
+from app import aiconfig, extraction, handout, jobs, storage
 from app.config import settings
 from app.db import get_db
 from app.errors import ApiError, forbidden, not_found
 from app.models import Course, CourseVersion, Job, Outcome, SourceDocument, SourcePage
 from app.security import Principal, audit, require_staff
 
+log = logging.getLogger("app.courses")
 router = APIRouter(tags=["courses"])
 KINDS = ("handout", "syllabus", "slm", "notes", "book", "pptx", "lab", "rubric", "past_paper", "other")
 RIGHTS = ("owned", "licensed", "open", "permission_pending", "unknown")
@@ -48,6 +50,7 @@ class OutcomeIn(BaseModel):
     code: str = Field(min_length=1, max_length=20)
     text: str = Field(default="", max_length=2000)
     target_btl: int | None = Field(default=None, ge=1, le=6)
+    pos: list[str] = Field(default_factory=list, max_length=20)  # PO/PSO codes the handout maps this CO to
 
 
 class CourseIn(BaseModel):
@@ -60,6 +63,8 @@ class CourseIn(BaseModel):
     discipline: str = Field(default="general", max_length=80)
     outcomes: list[OutcomeIn] = Field(default_factory=list, max_length=30)
     assessment: dict = Field(default_factory=dict)
+    prerequisite: str = Field(default="", max_length=300)
+    from_handout: bool = False
 
 
 def course_out(db: Session, c: Course) -> dict:
@@ -76,7 +81,7 @@ def create_course(body: CourseIn, request: Request, db: Session = Depends(get_db
         raise forbidden()
     c = Course(tenant_id=p.tenant_id, code=body.code.upper(), title=body.title, credits=body.credits, ltps=body.ltps,
                weeks=body.weeks, language=body.language, discipline=body.discipline,
-               settings={"assessment": body.assessment})
+               settings={"assessment": body.assessment, **({"prerequisite": body.prerequisite} if body.prerequisite else {})})
     db.add(c)
     try:
         db.flush()
@@ -87,15 +92,75 @@ def create_course(body: CourseIn, request: Request, db: Session = Depends(get_db
     db.flush()
     for o in body.outcomes:
         db.add(Outcome(tenant_id=p.tenant_id, version_id=v.id, kind="CO", code=o.code, text=o.text,
-                       target_btl=o.target_btl, source="entered in course wizard"))
+                       target_btl=o.target_btl, source=("read from the handout" if body.from_handout else "entered in course wizard")
+                       + (f"; handout maps it to {', '.join(o.pos)}" if o.pos else "")))
     audit(db, request, p, "course.create", "course", c.id, code=c.code)
     db.commit()
     return course_out(db, c)
 
 
+@router.post("/courses/handout-preview")
+async def handout_preview(request: Request, file: UploadFile = File(...), db: Session = Depends(get_db), p: Principal = Depends(require_staff)):
+    """Read course details from the handout PDF before the course exists. Nothing is saved: the form shows what was
+    found (with page) for staff to check, and the same file is attached as the handout when the course is created."""
+    if not can_write(p):
+        raise forbidden()
+    data = await file.read(settings.max_upload_mb * 1024 * 1024 + 1)
+    if len(data) > settings.max_upload_mb * 1024 * 1024:
+        raise ApiError(413, "payload_too_large", f"Files are limited to {settings.max_upload_mb} MB")
+    if not data:
+        raise ApiError(422, "empty_file", "The file is empty")
+    name = (file.filename or "upload")[:255]
+    try:
+        pages, flags = extraction.extract(data, extraction.sniff(data, name), ocr_limit=8)  # the details are on the first pages
+    except extraction.Unsafe as e:
+        raise ApiError(422, "unsafe_file", f"This file cannot be read safely: {e}")
+    if not any(pg["text"].strip() for pg in pages):
+        scanned = sum("low_text_scan" in pg["flags"] for pg in pages)
+        log.info("handout-preview no text: file=%s bytes=%d pages=%d scanned=%d flags=%s", name, len(data), len(pages), scanned, flags)
+        if "password_protected" in flags:
+            raise ApiError(422, "password_protected", f"{name} is password-protected. Save an unprotected copy (or print it to PDF) and upload that.")
+        if "unreadable_pdf" in flags:
+            raise ApiError(422, "unreadable_pdf", f"{name} could not be opened as a PDF. Re-download or re-save it and try again.")
+        if scanned:
+            why = "text recognition (OCR) is not installed here" if not extraction.ocr_available() else "text recognition could not read it"
+            raise ApiError(422, "scanned_pdf", f"{name} is scanned pictures ({scanned} of {len(pages)} pages), not text, and {why}. "
+                           "Upload the text PDF or the saved course page (HTML), or type the details below.",
+                           {"pages": len(pages), "scanned_pages": scanned})
+        if pages and all("blank_page" in pg["flags"] for pg in pages):
+            raise ApiError(422, "blank_pdf", f"{name} is empty: its {len(pages)} page(s) have no text and no pictures ({len(data):,} bytes). It was probably "
+                           "saved before the page finished loading. Open the course page, wait until it shows fully, then save it as a web page "
+                           "(Safari: File → Save As → Format: Page Source; Chrome: Save page as → Webpage, HTML only) and upload that .html file, "
+                           "or print it to PDF again and check the PDF shows the text before uploading.")
+        raise ApiError(422, "no_text", f"No text could be read from {name} ({len(pages)} pages). Upload the text PDF or the saved course page.")
+    got = handout.read(pages)
+    got["ai_used"] = aiconfig.get(db, p.tenant_id).mode != "off" and handout.fill_with_ai(db, p.tenant_id, pages, got)
+    got["pages"] = len(pages)
+    if got.get("code") and (old := db.scalar(select(Course).where(Course.tenant_id == p.tenant_id, Course.code == got["code"]))):
+        got["existing_course_id"] = str(old.id)
+    db.commit()  # keeps the usage record if the model was called
+    return got
+
+
 @router.get("/courses")
 def list_courses(db: Session = Depends(get_db), p: Principal = Depends(require_staff)):
     return [course_out(db, c) for c in db.scalars(select(Course).where(Course.tenant_id == p.tenant_id).order_by(Course.code))]
+
+
+class HideIn(BaseModel):
+    hidden: bool
+
+
+@router.post("/courses/{course_id}/hide")
+def hide_course(course_id: uuid.UUID, body: HideIn, request: Request, db: Session = Depends(get_db), p: Principal = Depends(require_staff)):
+    """Hide a course from the staff course lists (Home, Courses) or bring it back. Nothing is deleted; enrolled students keep access."""
+    if not can_write(p):
+        raise forbidden()
+    c = load_course(db, p, course_id)
+    c.settings = {**(c.settings or {}), "hidden": body.hidden}
+    audit(db, request, p, "course.hide" if body.hidden else "course.unhide", "course", c.id, code=c.code)
+    db.commit()
+    return course_out(db, c)
 
 
 @router.get("/versions/{version_id}/steps")

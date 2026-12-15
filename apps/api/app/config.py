@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://localhost/tutor_dev"
     redis_url: str = "redis://localhost:6379/0"
     celery_eager: bool = True  # run jobs inline when no Redis/worker is available
+    jobs_in_background: bool = True  # with celery_eager: run them in a background thread so a build request returns at once
     storage_dir: str = "var/objects"
     s3_endpoint: str | None = None
     s3_bucket: str = "tutor-private"

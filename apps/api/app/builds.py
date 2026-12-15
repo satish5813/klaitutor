@@ -77,8 +77,21 @@ def _refs(spans: list[dict], cited: set[str] | None = None) -> list[dict]:
     return [{"source": s.get("source", s["id"]), "page": s.get("page"), "note": s["id"]} for s in spans if cited is None or s["id"] in cited]
 
 
-def lesson_from_draft(node: KnowledgeNode, sections: list[dict], spans: list[dict]) -> dict:
-    """A model draft (named sections) in the shape learners and the lesson editor use. Citations become source refs."""
+def _steps(text: str) -> list[dict]:
+    """One worked-example step per line; a bare "1." line is joined to the line after it and leading numbers are dropped."""
+    out, carry = [], ""
+    for x in _lines(text):
+        if re.fullmatch(r"(step\s*)?\d+[.):]?", x, re.I):
+            carry = x
+            continue
+        out.append({"say": re.sub(r"^(step\s*)?\d+[.):]\s*", "", f"{carry} {x}".strip(), flags=re.I) or x})
+        carry = ""
+    return out
+
+
+def lesson_from_draft(node: KnowledgeNode, sections: list[dict], spans: list[dict], extras: dict | None = None) -> dict:
+    """A model draft (named sections) in the shape learners and the lesson editor use. Citations become source refs.
+    Key terms, tables and diagrams from the draft are kept as they are."""
     out, cited, illustrative = {"title": node.name}, set(), False
     for sec in sections:
         field, text = LESSON_FIELDS.get(sec.get("name")), (sec.get("text") or "").strip()
@@ -86,8 +99,9 @@ def lesson_from_draft(node: KnowledgeNode, sections: list[dict], spans: list[dic
             continue
         cited |= set(sec.get("citations") or [])
         illustrative |= bool(sec.get("illustrative"))
-        out[field] = _lines(text) if field in LIST_FIELDS else {"steps": [{"say": x} for x in _lines(text)]} if field == "worked_example" else text
-    return out | {"illustrative": illustrative, "source_refs": _refs(spans, cited) or _refs(spans)}
+        out[field] = _lines(text) if field in LIST_FIELDS else {"steps": _steps(text)} if field == "worked_example" else text
+    keep = {k: (extras or {}).get(k) for k in ("key_terms", "tables", "diagrams") if (extras or {}).get(k)}
+    return out | keep | {"illustrative": illustrative, "source_refs": _refs(spans, cited) or _refs(spans)}
 
 
 def lesson_skeleton(node: KnowledgeNode, spans: list[dict], reason: str) -> dict:
@@ -167,7 +181,10 @@ def draft_asset(db: Session, job: Job) -> dict:
                             template=template, template_version=TEMPLATES[template]["version"], rules_version=SYSTEM_RULES_VERSION,
                             model=model or "", schema_version=TEMPLATES[template]["version"])
     existing = db.scalar(select(Asset).where(Asset.version_id == v.id, Asset.key == key))
-    if existing and existing.fingerprint == fp and existing.status != "stale":
+    if existing is not None and existing.origin in ("authored", "course_page"):  # hand-written or course-page material is never replaced
+        return {"asset": key, "reused": True, "billed": False, "authored": True}
+    broken = existing is not None and set(existing.content or {}) <= {"issues"}  # the model's answer was cut off or malformed
+    if existing and existing.fingerprint == fp and existing.status != "stale" and existing.origin != "template" and not broken:  # placeholders are retried
         return {"asset": key, "reused": True, "billed": False}
     course = db.get(Course, v.course_id)
     try:
@@ -178,7 +195,7 @@ def draft_asset(db: Session, job: Job) -> dict:
                                      "prerequisite_course": (node.attrs or {}).get("prerequisite_course")})
         status, origin = ("draft" if r.status == "ok" else "needs_review"), ("fixture" if r.provider == "fixture" else "ai")
         if template == "write" and r.data:
-            content = lesson_from_draft(node, r.data.get("sections") or [], spans) | {"issues": r.issues}
+            content = lesson_from_draft(node, r.data.get("sections") or [], spans, r.data) | {"issues": r.issues}
         elif template == "mindmap" and r.data:
             content = r.data | {"issues": r.issues}
         elif r.data:

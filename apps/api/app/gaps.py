@@ -1,0 +1,57 @@
+"""Topic quiz report (policy gaps-v1). Deterministic: no model reads answers or decides anything here.
+
+Questions are staged by difficulty (1-2 easy, 3 medium, 4-5 hard). Each question may name, in scoring.needs, the prerequisite
+topics it relies on. Only the first answer to each question counts, so hints during practice do not hide a gap. The report is
+a study suggestion for the learner, never a mark or a mastery decision."""
+
+POLICY = "gaps-v1"
+STAGES = ("easy", "medium", "hard")
+MESSAGES = {
+    "not_started": "No answers yet.",
+    "ready": "All right, including the hard questions. You are ready for the next topic.",
+    "core": "Some basic questions were missed. Go back to this topic's notes and the worked example before anything else.",
+    "prerequisites": "The basics are fine, but the harder questions show gaps in earlier topics. Revise these first, then try the hard questions again.",
+    "practice": "The basics are fine. The harder questions need more practice: work through the worked example again and retry.",
+}
+
+
+def stage(difficulty: int | None) -> str:
+    d = int(difficulty or 2)
+    return "easy" if d <= 2 else "medium" if d == 3 else "hard"
+
+
+def report(rows: list[dict], names: dict[str, str]) -> dict:
+    """rows: one per question asked, {difficulty, correct (first answer: True, False or None), needs: [node ids]}."""
+    stages = []
+    for s in STAGES:
+        mine = [r for r in rows if stage(r.get("difficulty")) == s]
+        stages.append({"stage": s, "right": sum(r.get("correct") is True for r in mine), "total": len(mine)})
+    missed: dict[str, int] = {}
+    for r in rows:
+        if r.get("correct") is False and stage(r.get("difficulty")) != "easy":
+            for n in r.get("needs") or []:
+                missed[n] = missed.get(n, 0) + 1
+    gaps = [{"node": n, "name": names.get(n, n), "missed": c} for n, c in sorted(missed.items(), key=lambda x: (-x[1], names.get(x[0], x[0])))]
+    easy = stages[0]
+    if not any(r.get("correct") is not None for r in rows):
+        verdict = "not_started"
+    elif easy["total"] and easy["right"] * 3 < easy["total"] * 2:  # fewer than two thirds of the easy ones
+        verdict = "core"
+    elif gaps:
+        verdict = "prerequisites"
+    elif any(r.get("correct") is False for r in rows):
+        verdict = "practice"
+    else:
+        verdict = "ready"
+    return {"policy": POLICY, "stages": stages, "gaps": gaps, "verdict": verdict, "message": MESSAGES[verdict]}
+
+
+if __name__ == "__main__":  # smallest check of the rules
+    n = {"P1": "Hypothesis tests", "P2": "Regression"}
+    base = [{"difficulty": 1, "correct": True}, {"difficulty": 2, "correct": True}, {"difficulty": 3, "correct": True}]
+    assert report([*base, {"difficulty": 4, "correct": True, "needs": ["P1"]}], n)["verdict"] == "ready"
+    r = report([*base, {"difficulty": 4, "correct": False, "needs": ["P1"]}, {"difficulty": 5, "correct": False, "needs": ["P1", "P2"]}], n)
+    assert r["verdict"] == "prerequisites" and r["gaps"][0] == {"node": "P1", "name": "Hypothesis tests", "missed": 2}
+    weak = [{"difficulty": 1, "correct": False}, {"difficulty": 2, "correct": False}, {"difficulty": 4, "correct": False, "needs": ["P2"]}]
+    assert report(weak, n)["verdict"] == "core"
+    print("ok")

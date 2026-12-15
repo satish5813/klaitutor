@@ -78,6 +78,7 @@ def steps(db: Session, v: CourseVersion) -> dict:
     out.append(_step("review", "Review & publish", v.status == "published", summary, todo))
 
     nxt = next((s for s in out if s["state"] == "todo"), None)
-    return {"version_id": str(v.id), "status": v.status, "is_demo": v.is_demo, "steps": out, "done": sum(s["state"] == "done" for s in out),
+    return {"version_id": str(v.id), "status": v.status, "is_demo": v.is_demo, "steps": out,
+            "autopilot": (v.meta or {}).get("autopilot"), "done": sum(s["state"] == "done" for s in out),
             "next": {"key": nxt["key"], "title": nxt["title"], "action": nxt["next"]} if nxt else None}
 

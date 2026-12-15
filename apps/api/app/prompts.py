@@ -46,9 +46,35 @@ class Section(Strict):
     illustrative: bool = False
 
 
+class Term(Strict):
+    term: str = Field(max_length=80)
+    meaning: str = Field(max_length=300)
+
+
+class Table(Strict):
+    title: str = Field(max_length=120)
+    columns: list[str] = Field(min_length=2, max_length=6)
+    rows: list[list[str]] = Field(min_length=1, max_length=10)
+
+
+class DiagramNode(Strict):
+    label: str = Field(max_length=60)
+    detail: str = Field(default="", max_length=160)
+    parent: int = -1  # tree only: index of the parent node, -1 for the root
+
+
+class Diagram(Strict):
+    kind: Literal["flow", "cycle", "tree"]
+    title: str = Field(max_length=120)
+    nodes: list[DiagramNode] = Field(min_length=2, max_length=8)
+
+
 class WriteOut(Strict):
     sections: list[Section]
     missing_support: list[str]
+    key_terms: list[Term] = Field(default=[], max_length=8)
+    tables: list[Table] = Field(default=[], max_length=2)
+    diagrams: list[Diagram] = Field(default=[], max_length=2)
 
 
 class SlideOut(Strict):
@@ -208,13 +234,19 @@ TEMPLATES: dict[str, dict] = {
                        "between topics (before must be learned before after), with a short reason; and earlier courses the syllabus names "
                        "or clearly assumes, with up to 12 concepts each and the topic ids that need them. Cite page ids for every claim. "
                        "List anything unclear in gaps."},
-    "mindmap": {"version": "v1", "schema": MindmapOut, "max_output": 1500,
-                "task": "From VERIFIED_LESSON return a mind map: the central idea and 3-6 branches of short labels with up to 6 short "
-                        "points each, in LANGUAGE. Use only the lesson. Cite the lesson id."},
-    "write": {"version": "v2", "schema": WriteOut, "max_output": 6000,
+    "mindmap": {"version": "v2", "schema": MindmapOut, "max_output": 4000,
+                "task": "From VERIFIED_LESSON return a mind map for revision: the central idea in at most 6 words and 4-6 branches "
+                        "(what it is, how it works, an example, common mistakes, where it is used ...), each a label of at most 4 words "
+                        "with 2-4 points of at most 10 words, in LANGUAGE. Use only the lesson. Cite the lesson id."},
+    "write": {"version": "v3", "schema": WriteOut, "max_output": 8000,
               "task": "Using only APPROVED_SPANS for NODE, LEVEL and LANGUAGE, write at TARGET_BTL (the Bloom level the topic is "
                       "assessed at: 1-2 recall and explain, 3 apply, 4 analyse, 5-6 evaluate and create) and teach what, why, use, prior skill, measurable "
-                      "target, analogy, stepwise example, common error and correction, independent transfer problem, worked key and recap."},
+                      "target, analogy, stepwise example, common error and correction, independent transfer problem, worked key and recap. "
+                      "Write like a clear class handout: short sentences, one idea per line. In the example section put one step per line, "
+                      "each line a full step with concrete numbers, never a bare step number. Also return: key_terms (3-8 terms with a "
+                      "one-line meaning); 1-2 tables that help a student see the idea at a glance (a comparison, a decision rule or the "
+                      "example's data); and 1 diagram of the idea: flow for an ordered process, cycle for a repeating loop, tree for parts "
+                      "of a whole (each node's parent is the index of its parent node, -1 for the root). Labels at most 5 words."},
     "slides": {"version": "v1", "schema": SlidesOut, "max_output": 6000,
                "task": "From VERIFIED_LESSON return ordered slides with title, layoutId, concise blocks, speakerNotes, visualSpec, "
                        "altText, citationIds and checkId. Use only allowed layouts. Preserve numbers, terms and units. No base64 or HTML."},

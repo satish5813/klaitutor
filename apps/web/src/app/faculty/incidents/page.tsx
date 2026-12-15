@@ -10,7 +10,8 @@ type Att = { attempt_id: string; learner: string; test: string; status: string; 
 type Inc = { id: string; attempt_id: string; status: string; summary: string; decision_note: string | null; appeal: { text: string; decision?: string; note?: string } | null; created_at: string };
 type Queue = { attempts: Att[]; access_requests: { learner: string; test: string; at: string; devices: string }[]; incidents: Inc[]; note: string };
 const LABEL: Record<string, string> = { tab_hidden: "tab hidden", tab_visible: "tab shown", camera_started: "camera on", camera_stopped: "camera off", track_ended: "device stopped",
-  fullscreen_exit: "left full screen", disconnect: "reconnected", provider_unavailable: "service unavailable", alternative_used: "took alternative" };
+  fullscreen_exit: "left full screen", fullscreen_entered: "full screen on", screen_started: "entire screen shared", screen_stopped: "screen sharing stopped",
+  screen_not_entire: "shared a window or tab, not the entire screen", disconnect: "reconnected", provider_unavailable: "service unavailable", alternative_used: "took alternative" };
 const STATUS: Record<string, string> = { open: "Open", no_issue: "No issue", follow_up: "Needs follow-up", appealed: "Appealed", closed: "Closed" };
 
 function Act({ label, onSubmit, children }: { label: string; onSubmit: (note: string) => Promise<unknown>; children?: React.ReactNode }) {

@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Button, inputCls } from "@/components/ui";
 
-export type QuestionView = { id: string; external_id: string; type: string; stem: { text: string; options?: string[]; schema?: string; language?: string }; marks: number; duration_s: number; node?: string; purpose?: string };
+export type QuestionView = { id: string; external_id: string; type: string; stem: { text: string; options?: string[]; schema?: string; language?: string }; marks: number; duration_s: number; node?: string; purpose?: string; stage?: "easy" | "medium" | "hard" };
 export type Answer = { value: unknown };
 
 /** Renders one question and collects an answer. It never sees keys or solutions. */

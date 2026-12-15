@@ -4,6 +4,7 @@ enqueue() writes the row inside the caller's transaction; dispatch() hands commi
 (inline when CELERY_EAGER=true). A job runs only when every dependency has succeeded.
 """
 import logging
+import threading
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -11,6 +12,7 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.db import SessionLocal
 from app.logging_setup import redact
 from app.models import Job
@@ -42,9 +44,31 @@ def enqueue(db: Session, tenant_id, kind: str, payload: dict, *, key: str | None
     return job
 
 
-def dispatch(*job_ids) -> None:
-    for jid in job_ids:
-        run_job.delay(str(jid))
+_inline = threading.local()
+
+
+def dispatch(*job_ids, wait: bool = False) -> None:
+    """Queue jobs. Without a worker (celery_eager) they run in one background thread, so the request that started them
+    returns at once; wait=True (or a job started from that thread) runs them right here."""
+    ids = [str(j) for j in job_ids]
+    if not ids:
+        return
+    if not settings.celery_eager:
+        for jid in ids:
+            run_job.delay(jid)
+    elif wait or getattr(_inline, "on", False) or not settings.jobs_in_background:
+        _run_here(ids)
+    else:  # ponytail: one in-process thread per dispatch for a dev box without a worker; production runs a celery worker
+        threading.Thread(target=_run_here, args=(ids,), daemon=True, name="jobs").start()
+
+
+def _run_here(ids: list[str]) -> None:
+    before, _inline.on = getattr(_inline, "on", False), True
+    try:
+        for jid in ids:
+            run_job(jid)
+    finally:
+        _inline.on = before
 
 
 @celery.task(name="run_job")

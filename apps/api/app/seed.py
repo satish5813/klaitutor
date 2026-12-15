@@ -46,7 +46,7 @@ def seed_world(db) -> dict:
                            defaults={"name": "Section A (demo)", "parent_id": prog.id})
     term = get_or_create(db, Term, tenant_id=t.id, external_id="2026-ODD", defaults={"name": "2026 odd semester"})
     spec = json.loads(SPEC.read_text())
-    course = get_or_create(db, Course, tenant_id=t.id, code=spec["code"],
+    course = get_or_create(db, Course, tenant_id=t.id, code=f"DEMO-{spec['code']}",  # the real code stays free for a real course
                            defaults={"title": spec["title"], "weeks": 12, "discipline": "management",
                                      "programme_id": prog.id, "settings": {"source_note": spec["status"]}})
     off = get_or_create(db, Offering, tenant_id=t.id, external_id=f"{spec['code']}-2026-A",

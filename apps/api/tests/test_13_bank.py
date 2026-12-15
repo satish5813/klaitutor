@@ -54,6 +54,8 @@ def test_rejects_duplicate_options_invalid_key_missing_rubric_leaks(db):
     assert co.post(url, json={**case, "rubric_id": "R-CASE"}).status_code == 201
     assert "leaked_answer" in codes(co.post(url, json={**MCQ, "external_id": "D6", "stem": {**MCQ["stem"], "answer": 1}}))
     assert "leaked_answer" in codes(co.post(url, json={**MCQ, "external_id": "D7", "hints": ["LEFT JOIN keeps every row of the left table."]}))
+    assert "leaked_answer" in codes(co.post(url, json={**MCQ, "external_id": "LK1", "hints": ["Think first. Answer: LEFT"]}))
+    assert co.post(url, json={**MCQ, "external_id": "LK2", "hints": ["Rows for a key = product of both counts."]}).status_code == 201  # prose, not a label
     assert "leaked_answer" in codes(co.post(url, json={**MCQ, "external_id": "D8", "stem": {**MCQ["stem"], "options": ["INNER", "LEFT (correct)", "CROSS"]}}))
     assert "impossible_total" in codes(co.post(url, json={**MCQ, "external_id": "D9", "marks": 0}))
     coding = {**MCQ, "external_id": "D10", "type": "coding", "stem": {"text": "List customers", "schema": "customers(id,name)"},

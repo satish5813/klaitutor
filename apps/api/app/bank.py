@@ -85,7 +85,8 @@ def validate_item(it: dict, rubric_ids: set[str], disabled_types: set[str] = fro
         if secret and len(_norm(secret)) >= 12 and _norm(secret) in visible:
             bad("leaked_answer", "the worked solution appears in the stem, options or hints")
             break
-    if re.search(r"\b(answer|ans|key)\s*[:=]", visible) or re.search(r"\(\s*correct\s*\)", visible):
+    # "Answer: B" leaks; "rows for a key = …" is prose
+    if re.search(r"(?<![a-z] )\b(answer|ans|key)\s*[:=]", visible) or re.search(r"\(\s*correct\s*\)", visible):
         bad("leaked_answer", "the stem or options label the answer")
     return p
 

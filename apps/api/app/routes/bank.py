@@ -164,13 +164,22 @@ def generate_items(version_id: uuid.UUID, body: GenIn, request: Request, db: Ses
     """Model-drafted items. Every draft runs through the same validators; failures are returned, never saved."""
     v = _writable(db, p, version_id)
     try:
-        node = db.scalar(select(KnowledgeNode).where(KnowledgeNode.version_id == v.id, KnowledgeNode.external_id == body.knowledge_id))
-        spans = builds.spans_for(db, v, node) if node else []
-        r = gateway.generate(db, tenant_id=v.tenant_id, template="bank", purpose="bank:draft", course_id=v.course_id, spans=spans,
-                             inputs={"cell": body.model_dump(), "node_name": node.name if node else body.knowledge_id})
+        out = draft_items(db, v, body.knowledge_id, body.type, body.count)
     except gateway.AiUnavailable as e:
         db.commit()
         raise ApiError(503, "ai_unavailable", f"{e}. Write items by hand or use parametric variants.")
+    audit(db, request, p, "item.generate", "version", v.id, created=len(out["created"]), rejected=len(out["rejected"]))
+    db.commit()
+    return out
+
+
+def draft_items(db: Session, v: CourseVersion, knowledge_id: str, type: str = "mcq", count: int = 3) -> dict:
+    """Model-drafted items for one topic, saved as drafts after the validators. Raises gateway.AiUnavailable."""
+    body = GenIn(knowledge_id=knowledge_id, type=type, count=count)
+    node = db.scalar(select(KnowledgeNode).where(KnowledgeNode.version_id == v.id, KnowledgeNode.external_id == body.knowledge_id))
+    spans = builds.spans_for(db, v, node) if node else []
+    r = gateway.generate(db, tenant_id=v.tenant_id, template="bank", purpose="bank:draft", course_id=v.course_id, spans=spans,
+                         inputs={"cell": body.model_dump(), "node_name": node.name if node else body.knowledge_id})
     rids, created, rejected = _rubric_ids(db, v.id), [], []
     for g in (r.data or {}).get("items", [])[: body.count]:
         data = {"type": g["type"], "knowledge_ids": g["knowledge_ids"] or [body.knowledge_id], "btl": 2, "difficulty": g["difficulty"], "marks": 1,
@@ -185,8 +194,6 @@ def generate_items(version_id: uuid.UUID, body: GenIn, request: Request, db: Ses
         db.add(it)
         created.append(it)
     db.flush()
-    audit(db, request, p, "item.generate", "version", v.id, created=len(created), rejected=len(rejected))
-    db.commit()
     return {"created": [item_out(x) for x in created], "rejected": rejected, "issues": r.issues}
 
 

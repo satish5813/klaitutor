@@ -19,7 +19,7 @@ Retention runs with `uv run python -m app.proctor purge` (schedule it daily).
 
 ## What the existing service must expose (or a shim must translate)
 - `GET /health` → `{"ok": true, "contract": "proctor-v1"}`. Anything else means unavailable.
-- `POST /sessions` with `{"external_ref": "<attempt id>", "camera": bool, "microphone": bool}` →
+- `POST /sessions` with `{"external_ref": "<attempt id>", "camera": bool, "microphone": bool, "screen": bool}` →
   `{"ref": "<provider session id>", "client": {...}}`. `client` is passed unchanged to the exam page (for example a
   join URL or token the provider's own browser component needs). It must not start a continuous cloud feed unless the
   institution has approved that for the test.
@@ -30,7 +30,16 @@ Map these three calls onto the real API once its documentation is available, and
 
 ## What this product records itself
 Named events only: notice accepted, devices granted or denied, alternative used, access requested, provider
-started/unavailable/stopped, camera started/stopped, track ended, tab hidden/visible, full-screen exit, disconnect. No
+started/unavailable/stopped, camera started/stopped, track ended, tab hidden/visible, full-screen exit and entry, entire screen
+shared, screen sharing stopped, a window or tab shared instead of the entire screen, disconnect. No
 images, audio or video are stored by this product. Events are reviewed by people. They never change marks, and they
 never lead to an automatic penalty; an incident is opened, decided and appealed by people (appeals are decided by a
 coordinator or admin other than the first reviewer).
+
+## Topic exams (ladder-v1)
+An admin sets proctoring per course for its topic exams (Proctoring page, "Topic exams"; stored in
+`course.settings.topic_exam_proctoring`): mode, camera, microphone, entire-screen share, full screen, and the alternative for a
+learner who cannot use them. The prerequisite check is never proctored. The browser asks for the entire screen
+(`getDisplayMedia`, checked by `displaySurface == "monitor"`); while full screen or the screen share is missing the questions
+are hidden and a button brings them back. Until a service passes the health check, camera and screen stay on the device and
+the learner is told so. Events are recorded with no blueprint and appear in Session reviews as "Topic exam: <topic>".

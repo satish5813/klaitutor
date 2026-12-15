@@ -14,10 +14,14 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 from app import security
+from app.config import settings as _settings
 from app.db import Base, SessionLocal, engine
 from app.main import app
 
 assert "tutor_test" in str(engine.url) or os.environ.get("ALLOW_NON_TEST_DB") == "1", "tests must use a test database"
+
+
+_settings.jobs_in_background = False  # tests read job results right after the request that started them
 
 
 @pytest.fixture(scope="session", autouse=True)

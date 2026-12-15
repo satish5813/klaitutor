@@ -82,9 +82,29 @@ test("admin: six-item menu, course steps and AI setup", async ({ page }) => {
   await expect(nav.getByRole("link")).toHaveText(["Home", "Courses", "People & classes", "Teaching", "Reports", "Settings"]);
   await a11y(page);
   await nav.getByRole("link", { name: "Courses" }).click();
-  await page.getByRole("link", { name: /26BB1314E/ }).first().click();
+  await expect(page.getByRole("link", { name: /DEMO-26BB1314E/ }).or(page.getByLabel(/Show hidden courses/)).first()).toBeVisible();
+  const showHidden = page.getByLabel(/Show hidden courses/);
+  if (await showHidden.count()) await showHidden.check();  // the demo course may be hidden on this install
+  await page.getByRole("link", { name: /DEMO-26BB1314E/ }).first().click();
   await expect(page.getByText(/of 6 steps done/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Course material" })).toBeVisible();
+  await expect(page.getByRole("progressbar").first()).toBeVisible();
   await a11y(page);
+  const shot = async (name: string) => { if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/${name}.png`, fullPage: name === "board" }); };
+  await shot("board");
+  await page.getByRole("button", { name: "Ready", exact: true }).click();  // filter: topics with everything written
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  await page.getByRole("button", { name: /SQL joins/ }).click();
+  const dlg = page.getByRole("dialog");
+  await expect(dlg.getByRole("tab", { name: /Notes/ })).toHaveAttribute("aria-selected", "true");
+  await shot("popup-notes");
+  for (const t of ["Slides", "Mind map", "Flashcards", "Quiz"]) {
+    await dlg.getByRole("tab", { name: new RegExp(t) }).click();
+    await expect(dlg.getByRole("tabpanel")).toBeVisible();
+    await shot(`popup-${t.replace(" ", "").toLowerCase()}`);
+  }
+  await dlg.getByRole("button", { name: "Close" }).click();
+  await expect(dlg).toBeHidden();
   await page.getByRole("link", { name: /Outcomes \(CO \/ PO, levels\)/ }).first().click();
   await expect(page.getByRole("heading", { name: "CO / PO mapping" })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Course steps" }).locator("[aria-current=step]")).toContainText("Outcomes");
@@ -92,6 +112,21 @@ test("admin: six-item menu, course steps and AI setup", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "AI setup" })).toBeVisible();
   await expect(page.getByRole("radio", { name: /Off/ })).toBeVisible();
   await a11y(page);
+});
+
+test("admin: new course starts from one handout upload", async ({ page }) => {
+  await login(page, "admin@demo.example.org");
+  await page.goto("/admin/courses/new");
+  const html = "<html><body><p>Course Title : E2E PRICING STUDIO</p><p>Course Code : 26EX9001</p><p>L-T-P-S Structure : 2-0-2-0</p>"
+    + "<p>Credits : 3</p><h2>COURSE OUTCOMES (COs):</h2><p>CO1 Explain pricing basics for retail stores 2 PO1, PO2</p>"
+    + "<p>CO2 Apply markdown rules to sample sales data 3 PO2</p></body></html>";
+  await page.getByLabel("Handout file").setInputFiles({ name: "handout.html", mimeType: "text/html", buffer: Buffer.from(html) });
+  await page.getByRole("button", { name: "Read the handout" }).click();
+  await expect(page.getByLabel("Course code")).toHaveValue("26EX9001");
+  await expect(page.getByLabel("Title")).toHaveValue("E2E Pricing Studio");
+  await expect(page.getByLabel("L-T-P-S")).toHaveValue("2-0-2-0");
+  await expect(page.getByLabel("Outcome 2 statement")).toHaveValue("Apply markdown rules to sample sales data");
+  await a11y(page);  // nothing is saved until Create course
 });
 
 test("admin: costs, management and ERP preview pages", async ({ page }) => {
@@ -117,14 +152,14 @@ test("admin: student sheet, enrolment, temporary password, first sign-in", async
   await page.getByRole("button", { name: "Apply 1 change" }).click();
   await expect(page.getByText("Saved: 1 created")).toBeVisible();
   await expect(page.getByRole("region", { name: "Departments and programmes" }).getByText("BBA-2026")).toBeVisible();
-  const cls = page.getByRole("row").filter({ hasText: "26BB1314E" }).first();
+  const cls = page.getByRole("row").filter({ hasText: "DEMO-26BB1314E" }).first();
   await cls.getByRole("button").first().click();
   await page.getByLabel("Roll numbers to enrol").fill(roll);
   await page.getByRole("button", { name: "Preview" }).click();
   await page.getByRole("button", { name: "Apply 1 change" }).click();
   await expect(page.getByText("Saved: 1 created")).toBeVisible();
   page.once("dialog", (d) => d.accept());
-  await page.getByRole("row").filter({ hasText: "26BB1314E" }).first().getByRole("button", { name: "Temporary passwords" }).click();
+  await page.getByRole("row").filter({ hasText: "DEMO-26BB1314E" }).first().getByRole("button", { name: "Temporary passwords" }).click();
   await expect(page.getByText(`${roll} · E2E Student`)).toBeVisible();
   const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /Download 1 as CSV/ }).click()]);
   const temp = (await import("node:fs")).readFileSync(await dl.path(), "utf8").split("\n")[1].split(",")[3].replace(/"/g, "");
@@ -146,7 +181,7 @@ test("admin: student sheet, enrolment, temporary password, first sign-in", async
   // leave the dev database tidy: the e2e student is withdrawn and can no longer sign in
   const me = (await (await page.request.get(`/api/v1/admin/people?q=${roll}`)).json()) as { id: string }[];
   const csrf = (await page.context().cookies()).find((c) => c.name === "csrf")!.value;
-  const off = ((await (await page.request.get("/api/v1/admin/classes")).json()) as { id: string; course_code: string }[]).find((c) => c.course_code === "26BB1314E")!;
+  const off = ((await (await page.request.get("/api/v1/admin/classes")).json()) as { id: string; course_code: string }[]).find((c) => c.course_code === "DEMO-26BB1314E")!;
   expect((await page.request.post("/api/v1/admin/enrollments/withdraw", { data: { user_id: me[0].id, offering_id: off.id }, headers: { "x-csrf-token": decodeURIComponent(csrf) } })).status()).toBe(200);
   expect((await page.request.put(`/api/v1/admin/people/${me[0].id}`, { data: { active: false }, headers: { "x-csrf-token": decodeURIComponent(csrf) } })).status()).toBe(200);
 });

@@ -23,10 +23,11 @@ from app.routes import (
     sessions,
     studio,
     study,
+    topics,
     viva,
 )
 
 ROUTERS = [recall.router, health.router, auth.router, people.router, courses.router, curriculum.router, generation.router, bank.router, material.router,
            review.router, studio.router, study.router, map.router, attempts.router, plan.router, help.router, doubts.router, sessions.router,
            assignments.router, viva.router, proctoring.router, reports.router, costs.router,
-           erp.router, directory.router]  # recall first: /review/{id}/complete must win over /review/{type}/{id}
+           erp.router, directory.router, topics.router]  # recall first: /review/{id}/complete must win over /review/{type}/{id}

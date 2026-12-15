@@ -109,3 +109,13 @@ def test_sample_draft_mode_set_on_screen_drives_generation(db):
     db.expire_all()
     r = gateway.generate(db, tenant_id=t.id, template="write", inputs={"node": "U1.1"}, spans=[], purpose="t")
     assert r.provider == "fixture"
+
+
+def test_hide_course_from_lists_keeps_it(db):
+    _, o, _ = world(db)
+    adm = as_user("adm@w.example.org")
+    r = adm.post(f"{API}/courses/{o.course_id}/hide", json={"hidden": True})
+    assert r.status_code == 200 and r.json()["settings"]["hidden"] is True
+    assert as_user("fac@w.example.org").post(f"{API}/courses/{o.course_id}/hide", json={"hidden": False}).status_code == 403
+    assert adm.get(f"{API}/courses").json()[0]["settings"]["hidden"] is True  # still listed for pickers; the UI hides it
+    assert adm.post(f"{API}/courses/{o.course_id}/hide", json={"hidden": False}).json()["settings"]["hidden"] is False

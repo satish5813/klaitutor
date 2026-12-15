@@ -2,12 +2,12 @@ import uuid
 from datetime import date
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import aiconfig, assets, builds, gateway, intake, jobs
+from app import aiconfig, assets, autopilot, builds, gateway, intake, jobs
 from app.db import get_db
 from app.errors import ApiError, forbidden, not_found
 from app.models import AiSetting, Asset, AssetVersion, Budget, Build, Job, KnowledgeNode, ModelUsage, ProviderPrice
@@ -369,6 +369,23 @@ def ai_read(version_id: uuid.UUID, request: Request, db: Session = Depends(get_d
     audit(db, request, p, "ai.read_handout", "course_version", v.id, provider=prop["provider"], pages=prop["pages"], cost_paise=prop["cost_paise"])
     db.commit()
     return prop
+
+
+@router.post("/versions/{version_id}/autopilot", status_code=202)
+def autopilot_start(version_id: uuid.UUID, request: Request, tasks: BackgroundTasks, db: Session = Depends(get_db),
+                    p: Principal = Depends(require("admin", "coordinator"))):
+    """Run every course step automatically up to the final staff review. Safe to call again: finished parts are skipped."""
+    v = load_version(db, p, version_id, write=True)
+    if v.status != "draft":
+        raise ApiError(409, "version_frozen", "Published releases are frozen. Work in a new draft version.")
+    rec = (v.meta or {}).get("autopilot") or {}
+    if autopilot.busy(rec) or (rec.get("state") == "waiting_for_ai" and not autopilot.ai_on(db, p.tenant_id)):
+        return rec
+    rec = autopilot.start(v, p.id)
+    audit(db, request, p, "autopilot.start", "course_version", v.id)
+    db.commit()
+    tasks.add_task(autopilot.run, v.id, p.id)
+    return rec
 
 
 class ApplyIn(BaseModel):

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import graph, progress
+from app import coursemap, graph, progress
 from app.db import get_db
 from app.errors import not_found
 from app.models import Asset, Course, CourseVersion, Mapping, OrgUnit, OutcomeLink
@@ -46,6 +46,13 @@ def my_map(offering_id: uuid.UUID, response: Response, db: Session = Depends(get
         "summary": {s: sum(1 for n in learnable if n["status"] == s) for s in ("unknown", "learning", "developing", "support", "verified", "revision")},
         "state_version": max((s.updated_at.isoformat() for s in data["states"].values() if s.updated_at), default=None),
     }
+
+
+@router.get("/offerings/{offering_id}/syllabus-map")
+def syllabus_map(offering_id: uuid.UUID, db: Session = Depends(get_db), p: Principal = Depends(current_principal)):
+    off, vid = learner_version(db, p, offering_id)
+    course = db.get(Course, off.course_id)
+    return {**coursemap.build(db, db.get(CourseVersion, vid)), "course": {"code": course.code, "title": course.title}, "offering": str(off.id)}
 
 
 @router.get("/nodes/{node_id}/context")

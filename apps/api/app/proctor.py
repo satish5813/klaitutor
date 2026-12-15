@@ -4,6 +4,9 @@ so this module defines the contract an existing service must meet and ships a la
 Per-assessment settings live in blueprint.settings["proctoring"]:
   mode: off | events | av        (practice and uncontrolled sets are always off)
   camera, microphone: bool       (av only)
+  screen: bool                   (av only; the learner shares the entire screen, checked in the browser)
+  fullscreen: bool               (questions are hidden while the exam is not full screen; leaving is recorded, never penalised)
+Topic exams (ladder-v1) use the same settings from course.settings["topic_exam_proctoring"]; the prerequisite check is never proctored.
   alternative: events | contact  (what a learner who declines or lacks devices gets)
 Capture happens only inside an open controlled exam session. Events are minimal and named; nothing here infers
 sentiment, honesty or marks, and nothing changes a score."""
@@ -20,9 +23,11 @@ from app.models import Attempt, Incident, ProctorEvent
 MODES = ("off", "events", "av")
 EVENT_KINDS = ("notice_accepted", "devices_granted", "devices_denied", "alternative_used", "access_requested", "provider_started",
                "provider_unavailable", "provider_stopped", "provider_stop_failed", "camera_started", "camera_stopped", "track_ended",
-               "tab_hidden", "tab_visible", "fullscreen_exit", "disconnect")
-CLIENT_KINDS = ("camera_started", "camera_stopped", "track_ended", "fullscreen_exit", "disconnect")
-DEFAULT = {"mode": "off", "camera": False, "microphone": False, "alternative": "events"}
+               "tab_hidden", "tab_visible", "fullscreen_exit", "disconnect", "fullscreen_entered", "screen_started", "screen_stopped",
+               "screen_not_entire")
+CLIENT_KINDS = ("camera_started", "camera_stopped", "track_ended", "fullscreen_exit", "disconnect", "fullscreen_entered", "screen_started",
+                "screen_stopped", "screen_not_entire", "tab_hidden", "tab_visible")
+DEFAULT = {"mode": "off", "camera": False, "microphone": False, "screen": False, "fullscreen": False, "alternative": "events"}
 
 
 class Unavailable(Exception):
@@ -34,16 +39,22 @@ def config(bp) -> dict:
     return c if bp.controlled else dict(DEFAULT)  # informal practice is always off
 
 
+def topic_config(course) -> dict:
+    return DEFAULT | ((course.settings or {}).get("topic_exam_proctoring") or {})
+
+
 def validate(controlled: bool, c: dict) -> dict:
     c = DEFAULT | {k: v for k, v in c.items() if k in DEFAULT}
     if c["mode"] not in MODES or c["alternative"] not in ("events", "contact"):
         raise ValueError("unknown proctoring mode or alternative")
     if not controlled and c["mode"] != "off":
         raise ValueError("practice and uncontrolled sets cannot be proctored")
+    if c["mode"] == "off":
+        c["fullscreen"] = False
     if c["mode"] != "av":
-        c["camera"] = c["microphone"] = False
-    elif not (c["camera"] or c["microphone"]):
-        raise ValueError("audio/video proctoring needs a camera or a microphone")
+        c["camera"] = c["microphone"] = c["screen"] = False
+    elif not (c["camera"] or c["microphone"] or c["screen"]):
+        raise ValueError("audio/video proctoring needs a camera, a microphone or screen sharing")
     return c
 
 
@@ -84,7 +95,8 @@ def start(attempt_id, c: dict) -> dict:
         return {"ref": f"fixture-{attempt_id}", "client": {"kind": "local_preview", "upload": False}}
     try:
         r = httpx.post(f"{settings.proctor_api_url}/sessions", headers=_auth(), timeout=5,
-                       json={"external_ref": str(attempt_id), "camera": c["camera"], "microphone": c["microphone"]})
+                       json={"external_ref": str(attempt_id), "camera": c["camera"], "microphone": c["microphone"],
+                                 "screen": c.get("screen", False)})
         r.raise_for_status()
         body = r.json()
         return {"ref": str(body["ref"]), "client": body.get("client") or {}}
@@ -108,6 +120,25 @@ def record(db: Session, a: Attempt | None, user_id, blueprint_id, kind: str, **d
     db.add(ProctorEvent(tenant_id=a.tenant_id if a else detail.pop("tenant_id"), attempt_id=a.id if a else None, user_id=user_id,
                         blueprint_id=blueprint_id, kind=kind, detail=detail, at=now,
                         expires_at=now + timedelta(days=settings.proctor_event_retention_days)))
+
+
+def begin(db: Session, a: Attempt, pc: dict, alternative: bool) -> dict:
+    """Capture starts only here, inside an open exam attempt. 'protected' is true only when a provider session really started."""
+    pr = pc | {"protected": False, "capturing": False, "status": "events_only" if pc["mode"] == "events" else None, "reason": None}
+    record(db, a, a.user_id, a.blueprint_id, "notice_accepted", mode=pc["mode"])
+    if pc["mode"] != "av":
+        return pr
+    if alternative:
+        record(db, a, a.user_id, a.blueprint_id, "alternative_used", alternative="events")
+        return pr | {"status": "alternative", "alternative": "events", "camera": False, "microphone": False, "screen": False}
+    record(db, a, a.user_id, a.blueprint_id, "devices_granted")
+    try:
+        s = start(a.id, pc)
+    except Unavailable as e:
+        record(db, a, a.user_id, a.blueprint_id, "provider_unavailable")
+        return pr | {"status": "unavailable", "reason": str(e)}
+    record(db, a, a.user_id, a.blueprint_id, "provider_started")
+    return pr | {"status": "active", "protected": True, "capturing": True, "ref": s["ref"], "client": s["client"]}
 
 
 def end(db: Session, a: Attempt, reason: str) -> None:
@@ -149,4 +180,6 @@ if __name__ == "__main__":
             except ValueError:
                 pass
         assert validate(True, {"mode": "events", "camera": True})["camera"] is False
+        assert validate(True, {"mode": "av", "screen": True, "fullscreen": True}) | {} == DEFAULT | {"mode": "av", "screen": True, "fullscreen": True}
+        assert validate(True, {"mode": "off", "fullscreen": True})["fullscreen"] is False
         print("proctor settings ok")

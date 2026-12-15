@@ -12,7 +12,7 @@ from app import proctor
 from app.config import settings
 from app.db import get_db
 from app.errors import ApiError, forbidden, not_found
-from app.models import Attempt, Blueprint, CourseVersion, Incident, Offering, ProctorEvent, User
+from app.models import Attempt, Blueprint, Course, CourseVersion, Incident, KnowledgeNode, Offering, ProctorEvent, User
 from app.security import Principal, audit, current_principal, require
 
 router = APIRouter(tags=["proctoring"])
@@ -23,6 +23,11 @@ class ConfigIn(BaseModel):
     camera: bool = False
     microphone: bool = False
     alternative: str = Field("events", pattern="^(events|contact)$")
+
+
+class TopicConfigIn(ConfigIn):
+    screen: bool = False
+    fullscreen: bool = False
 
 
 class OpenIn(BaseModel):
@@ -57,7 +62,9 @@ def overview(db: Session = Depends(get_db), p: Principal = Depends(require("admi
     for bp, v in rows:
         tests.append({"id": str(bp.id), "title": bp.title, "kind": bp.kind, "version": v.label or str(v.id)[:8],
                       "version_status": v.status, "proctoring": proctor.config(bp)})
-    return {"provider": proctor.status(fresh=True), "tests": tests,
+    topic = [{"id": str(c.id), "code": c.code, "title": c.title, "proctoring": proctor.topic_config(c)}
+             for c in db.scalars(select(Course).where(Course.tenant_id == p.tenant_id).order_by(Course.code))]
+    return {"provider": proctor.status(fresh=True), "tests": tests, "topic_exams": topic,
             "retention": {"event_days": settings.proctor_event_retention_days, "incident_days": settings.proctor_incident_retention_days},
             "practice": "Practice, lessons and uncontrolled sets are never proctored."}
 
@@ -76,6 +83,30 @@ def configure(blueprint_id: uuid.UUID, body: ConfigIn, request: Request, db: Ses
     audit(db, request, p, "proctoring.configure", "blueprint", bp.id, before=before, after=c)
     db.commit()
     return {"id": str(bp.id), "proctoring": c, "provider": proctor.status()}
+
+
+@router.put("/admin/proctoring/courses/{course_id}")
+def configure_topic(course_id: uuid.UUID, body: TopicConfigIn, request: Request, db: Session = Depends(get_db), p: Principal = Depends(require("admin"))):
+    """Proctoring for a course's topic exams (the prerequisite check is never proctored)."""
+    c = db.get(Course, course_id)
+    if c is None or c.tenant_id != p.tenant_id:
+        raise not_found("course")
+    try:
+        cfg = proctor.validate(True, body.model_dump())
+    except ValueError as e:
+        raise ApiError(422, "invalid_proctoring", str(e)[0].upper() + str(e)[1:])
+    before = proctor.topic_config(c)
+    c.settings = {**(c.settings or {}), "topic_exam_proctoring": cfg}
+    audit(db, request, p, "proctoring.configure_topic_exam", "course", c.id, before=before, after=cfg)
+    db.commit()
+    return {"id": str(c.id), "proctoring": cfg, "provider": proctor.status()}
+
+
+def _title(db: Session, a: Attempt) -> str:
+    if a.blueprint_id:
+        return db.get(Blueprint, a.blueprint_id).title
+    name = db.scalar(select(KnowledgeNode.name).where(KnowledgeNode.version_id == a.version_id, KnowledgeNode.external_id == a.target_node))
+    return f"Topic exam: {name or a.target_node}"
 
 
 # ---------------------------------------------------------------- faculty review
@@ -99,13 +130,13 @@ def _incident(i: Incident, staff: bool) -> dict:
 def queue(offering_id: uuid.UUID, db: Session = Depends(get_db), p: Principal = Depends(current_principal)):
     off = _offering(db, p, offering_id)
     attempts = []
-    q = select(Attempt).where(Attempt.offering_id == off.id, Attempt.kind == "exam").order_by(Attempt.started_at.desc())
+    q = select(Attempt).where(Attempt.offering_id == off.id, Attempt.kind.in_(("exam", "ladder"))).order_by(Attempt.started_at.desc())
     for a in db.scalars(q):
         pr = (a.state or {}).get("proctor")
         if not pr:
             continue
         counts = Counter(db.scalars(select(ProctorEvent.kind).where(ProctorEvent.attempt_id == a.id)))
-        attempts.append({"attempt_id": str(a.id), "learner": db.get(User, a.user_id).display_name, "test": db.get(Blueprint, a.blueprint_id).title,
+        attempts.append({"attempt_id": str(a.id), "learner": db.get(User, a.user_id).display_name, "test": _title(db, a),
                          "status": a.status, "mode": pr.get("mode"), "protected": pr.get("protected"), "proctor_status": pr.get("status"),
                          "events": dict(counts), "started_at": a.started_at.isoformat()})
     requests = [{"learner": db.get(User, e.user_id).display_name, "test": db.get(Blueprint, e.blueprint_id).title, "at": e.at.isoformat(),
@@ -113,6 +144,11 @@ def queue(offering_id: uuid.UUID, db: Session = Depends(get_db), p: Principal = 
                 for e in db.scalars(select(ProctorEvent).join(Blueprint, Blueprint.id == ProctorEvent.blueprint_id)
                                     .where(ProctorEvent.kind == "access_requested", Blueprint.version_id.in_(
                                         select(CourseVersion.id).where(CourseVersion.course_id == off.course_id)), ProctorEvent.tenant_id == p.tenant_id))]
+    requests += [{"learner": db.get(User, e.user_id).display_name, "test": f"Topic exam: {e.detail.get('topic')}", "at": e.at.isoformat(),
+                  "devices": e.detail.get("devices")}
+                 for e in db.scalars(select(ProctorEvent).where(
+                     ProctorEvent.kind == "access_requested", ProctorEvent.blueprint_id.is_(None), ProctorEvent.tenant_id == p.tenant_id,
+                     ProctorEvent.detail["offering_id"].astext == str(off.id)))]
     incidents = db.scalars(select(Incident).where(Incident.offering_id == off.id).order_by(Incident.created_at.desc()))
     return {"attempts": attempts, "access_requests": requests, "incidents": [_incident(i, True) for i in incidents],
             "note": "Events are facts about the session (for example the tab was hidden). They are not evidence of misconduct by themselves."}
@@ -120,7 +156,7 @@ def queue(offering_id: uuid.UUID, db: Session = Depends(get_db), p: Principal = 
 
 def _attempt(db: Session, p: Principal, aid, *roles) -> Attempt:
     a = db.get(Attempt, aid)
-    if a is None or a.tenant_id != p.tenant_id or a.kind != "exam" or not (a.state or {}).get("proctor"):
+    if a is None or a.tenant_id != p.tenant_id or a.kind not in ("exam", "ladder") or not (a.state or {}).get("proctor"):
         raise not_found("attempt")
     _offering(db, p, a.offering_id, *roles)
     return a
@@ -197,7 +233,7 @@ def decide_appeal(incident_id: uuid.UUID, body: AppealDecisionIn, request: Reque
 @router.get("/me/incidents")
 def mine(db: Session = Depends(get_db), p: Principal = Depends(current_principal)):
     rows = db.scalars(select(Incident).where(Incident.user_id == p.id).order_by(Incident.created_at.desc()))
-    return [_incident(i, False) | {"test": db.get(Blueprint, db.get(Attempt, i.attempt_id).blueprint_id).title} for i in rows]
+    return [_incident(i, False) | {"test": _title(db, db.get(Attempt, i.attempt_id))} for i in rows]
 
 
 @router.post("/incidents/{incident_id}/appeal")

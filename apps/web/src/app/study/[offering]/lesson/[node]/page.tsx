@@ -89,6 +89,7 @@ function LessonPage() {
       {d.is_demo && <div className="mt-2"><DemoLabel /></div>}
       <div className="no-print fixed inset-x-4 bottom-20 z-30 md:static md:mt-3 md:inset-auto">
         <Button ref={helpBtn} variant="primary" aria-busy={helpBusy} className="w-full shadow-lg md:w-auto md:shadow-none" onClick={askHelp}>{helpBusy ? "Finding another way…" : "I didn't understand"}</Button>
+        <Link href={`/ladder?offering=${offering}&node=${encodeURIComponent(node)}`} className="ml-2 hidden min-h-11 items-center rounded-xl border border-line bg-white px-4 font-semibold hover:border-teal md:inline-flex">Take the topic exam</Link>
       </div>
       <HelpDialog s={help && !help.hold ? help : null} onClose={closeHelp} onMethod={pickMethod} onQuick={quick} targetHref={(t) => `/study/${offering}/lesson/${t}`} />
       {help?.hold && <p role="status" className="mt-2 rounded-lg bg-canvas p-2 text-sm">{help.reason}</p>}

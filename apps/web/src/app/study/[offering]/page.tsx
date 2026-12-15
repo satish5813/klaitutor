@@ -201,6 +201,7 @@ function StudyMap() {
         <h1 className="sr-only">{d.course.title}: course map</h1>
         <nav aria-label="Breadcrumb" className="min-w-0 text-sm text-muted"><ol className="flex flex-wrap items-center gap-1">{d.programme.map((x) => <li key={x.kind}>{x.name} ›</li>)}<li className="font-semibold text-ink">{d.course.code} · {d.course.title}</li></ol></nav>
         {d.version.is_demo && <DemoLabel />}
+        <Link href={`/study/${offering}/syllabus`} className="rounded-lg border border-teal bg-teal-soft px-3 py-1 text-sm font-semibold text-teal-strong hover:bg-teal hover:text-white">Syllabus by CO</Link>
         {(enr.data?.length ?? 0) > 1 && <select aria-label="Switch course" className="rounded-lg border border-line bg-white px-2 py-1 text-sm" value={offering} onChange={(e) => router.push(`/study/${e.target.value}`)}>{enr.data!.map((x) => <option key={x.offering_id} value={x.offering_id}>{x.course_code} · {x.course_title}</option>)}</select>}
         <form role="search" className="ml-auto flex gap-1" onSubmit={(e) => { e.preventDefault(); jump(search); }}>
           <input aria-label="Find a concept" list="map-nodes" placeholder="Find a concept…" className={`${inputCls} max-w-56 py-1.5`} value={search} onChange={(e) => setSearch(e.target.value)} />

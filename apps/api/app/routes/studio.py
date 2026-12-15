@@ -22,7 +22,8 @@ def _media(db: Session, version_id) -> dict:
 
 
 def _deck_rows(db: Session, version_id, deck: str) -> list[Asset]:
-    rows = db.scalars(select(Asset).where(Asset.version_id == version_id, Asset.kind == "slide", Asset.content["deck"].astext == deck))
+    rows = db.scalars(select(Asset).where(Asset.version_id == version_id, Asset.kind == "slide", Asset.content["deck"].astext == deck,
+                                          Asset.status != "rejected"))
     return sorted(rows, key=lambda a: a.content.get("n", 0))
 
 

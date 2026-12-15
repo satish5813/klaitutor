@@ -223,28 +223,9 @@ def start(body: StartIn, db: Session = Depends(get_db), p: Principal = Depends(c
                "deadline": (now + timedelta(minutes=minutes)).isoformat() if minutes else None,
                "track": {"active_ms": 0, "breaks": 0, "blurred_at": None}}
     if pc["mode"] != "off":
-        a.state["proctor"] = _proctor_start(db, a, pc, alternative)
+        a.state["proctor"] = proctor.begin(db, a, pc, alternative)
     db.commit()
     return _view(db, a)
-
-
-def _proctor_start(db: Session, a: Attempt, pc: dict, alternative: bool) -> dict:
-    """Capture starts only here, inside an open exam attempt. 'protected' is true only when a provider session really started."""
-    pr = pc | {"protected": False, "capturing": False, "status": "events_only" if pc["mode"] == "events" else None, "reason": None}
-    proctor.record(db, a, a.user_id, a.blueprint_id, "notice_accepted", mode=pc["mode"])
-    if pc["mode"] != "av":
-        return pr
-    if alternative:
-        proctor.record(db, a, a.user_id, a.blueprint_id, "alternative_used", alternative="events")
-        return pr | {"status": "alternative", "alternative": "events", "camera": False, "microphone": False}
-    proctor.record(db, a, a.user_id, a.blueprint_id, "devices_granted")
-    try:
-        s = proctor.start(a.id, pc)
-    except proctor.Unavailable as e:
-        proctor.record(db, a, a.user_id, a.blueprint_id, "provider_unavailable")
-        return pr | {"status": "unavailable", "reason": str(e)}
-    proctor.record(db, a, a.user_id, a.blueprint_id, "provider_started")
-    return pr | {"status": "active", "protected": True, "capturing": True, "ref": s["ref"], "client": s["client"]}
 
 
 @router.get("/sessions/{session_id}")

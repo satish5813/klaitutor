@@ -102,7 +102,7 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
   );
 }
 
-export function Field({ label, hint, children, id }: { label: string; hint?: string; children: ReactNode; id: string }) {
+export function Field({ label, hint, children, id }: { label: string; hint?: ReactNode; children: ReactNode; id: string }) {
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className="text-sm font-semibold">{label}</label>
@@ -115,7 +115,8 @@ export function Field({ label, hint, children, id }: { label: string; hint?: str
 export const inputCls = "w-full rounded-xl border border-line bg-white px-3 py-2.5 text-ink placeholder:text-muted/70 focus:border-teal";
 
 /** Native dialog: Escape closes, focus returns to the opener. */
-export function Dialog({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
+export function Dialog({ open, onClose, title, children, wide, sub }: { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean;
+  sub?: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const opener = useRef<Element | null>(null);
   useEffect(() => {
@@ -133,9 +134,12 @@ export function Dialog({ open, onClose, title, children }: { open: boolean; onCl
       ref={ref}
       aria-labelledby="dlg-title"
       onClose={() => { onClose(); (opener.current as HTMLElement | null)?.focus?.(); }}
-      className="m-auto w-[min(520px,94vw)] rounded-2xl border border-line bg-surface p-6 text-ink shadow-xl"
+      className={`m-auto rounded-2xl border border-line bg-surface p-6 text-ink shadow-xl backdrop:bg-ink/40 ${wide ? "max-h-[92vh] w-[min(1100px,96vw)] overflow-y-auto" : "w-[min(520px,94vw)]"}`}
     >
-      <h2 id="dlg-title" className="text-lg font-bold">{title}</h2>
+      <div className="flex items-start justify-between gap-3">
+        <div><h2 id="dlg-title" className="text-lg font-bold">{title}</h2>{sub}</div>
+        {wide && <button type="button" onClick={() => ref.current?.close()} aria-label="Close" className="rounded-full px-3 py-1 text-xl leading-none text-muted hover:bg-canvas">×</button>}
+      </div>
       <div className="mt-3">{children}</div>
     </dialog>
   );

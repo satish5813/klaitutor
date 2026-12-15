@@ -82,7 +82,11 @@ def _fixture(template: str, inputs: dict, spans: list[dict]) -> str:
         names = ["what", "why", "use", "prior_skill", "target", "analogy", "example", "common_error", "transfer", "worked_key", "recap"]
         secs = [{"name": n, "text": f"[{n}] {node}: {first}" if spans else f"[{n}] {node}: no approved source span supplied.",
                  "citations": ids[:1], "illustrative": n in ("example", "transfer")} for n in names]
-        return json.dumps({"sections": secs, "missing_support": [] if spans else ["no approved spans"]})
+        return json.dumps({"sections": secs, "missing_support": [] if spans else ["no approved spans"],
+                           "key_terms": [{"term": str(node), "meaning": "[sample] the idea this lesson teaches"}],
+                           "tables": [{"title": "[sample] at a glance", "columns": ["Step", "What to do"], "rows": [["1", "Read"], ["2", "Apply"]]}],
+                           "diagrams": [{"kind": "flow", "title": "[sample] how it works",
+                                         "nodes": [{"label": "Read the case"}, {"label": "Apply the idea"}, {"label": "Check the result"}]}]})
     if template == "slides":
         return json.dumps({"slides": [{"title": f"{node}: objectives", "layoutId": "objectives", "blocks": [first[:160] or str(node)],
                                        "speakerNotes": "Read the objective aloud.", "visualSpec": {}, "altText": "Objectives list",
@@ -139,9 +143,14 @@ def _rate_ok(provider: str, rpm: int = 30) -> None:
     _last_call[provider] = [*calls, now]
 
 
+def _timeout(max_output: int) -> float:
+    """Long answers take longer: allow about 40 output tokens a second (a 16,000-token handout reading gets 400 s)."""
+    return max(settings.model_timeout_s, max_output / 40)
+
+
 def _gemini(key: str, model: str, system: str, user: str, max_output: int) -> tuple[str, dict, str]:
     r = httpx.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                   headers={"x-goog-api-key": key}, timeout=settings.model_timeout_s,
+                   headers={"x-goog-api-key": key}, timeout=_timeout(max_output),
                    json={"systemInstruction": {"parts": [{"text": system}]}, "contents": [{"role": "user", "parts": [{"text": user}]}],
                          "generationConfig": {"responseMimeType": "application/json", "maxOutputTokens": max_output, "temperature": 0.2}})
     r.raise_for_status()
@@ -154,7 +163,7 @@ def _gemini(key: str, model: str, system: str, user: str, max_output: int) -> tu
 
 
 def _openai(key: str, model: str, system: str, user: str, max_output: int) -> tuple[str, dict, str]:
-    r = httpx.post("https://api.openai.com/v1/chat/completions", timeout=settings.model_timeout_s,
+    r = httpx.post("https://api.openai.com/v1/chat/completions", timeout=_timeout(max_output),
                    headers={"authorization": f"Bearer {key}"},
                    json={"model": model, "max_completion_tokens": max_output, "response_format": {"type": "json_object"},
                          "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]})
@@ -182,7 +191,7 @@ def cost(p: dict[str, ProviderPrice], usage: dict) -> Decimal:
             + Decimal(usage.get("output", 0)) * p["output_token"].paise_per_unit)
 
 
-EST_TOKENS = {"write": (3000, 6000), "slides": (4000, 6000), "mindmap": (2500, 1200), "bank": (3000, 5000), "doubts": (2500, 1200),
+EST_TOKENS = {"write": (3000, 8000), "slides": (4000, 6000), "mindmap": (2500, 2500), "bank": (3000, 5000), "doubts": (2500, 1200),
               "intake": (0, 10000)}  # (input, output) planning estimates per call; intake input is counted from the pages
 
 

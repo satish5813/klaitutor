@@ -511,6 +511,7 @@ class Response(Base, Tenanted):
     answer: Mapped[dict] = mapped_column(default=dict)
     params: Mapped[dict | None]
     correct: Mapped[bool | None]  # None = needs human marking
+    marking: Mapped[dict | None]  # a teacher's rubric mark of a written answer: {criteria, total, out_of, by, at, note}
     tag: Mapped[str | None] = mapped_column(String(40))  # misconception / error pattern
     hinted: Mapped[bool] = mapped_column(Boolean, default=False)
     repeat: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")  # same item and values seen before: not new evidence
@@ -702,7 +703,7 @@ class ProctorEvent(Base, Tenanted):
     __tablename__ = "proctor_event"
     attempt_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("attempt.id", ondelete="CASCADE"), index=True)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("app_user.id"), index=True)
-    blueprint_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("blueprint.id"))
+    blueprint_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("blueprint.id"))  # None: a topic exam
     kind: Mapped[str] = mapped_column(String(40))
     detail: Mapped[dict] = mapped_column(default=dict)
     at: Mapped[datetime]

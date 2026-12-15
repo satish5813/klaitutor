@@ -55,9 +55,9 @@ def test_practice_and_lessons_are_never_proctored(db, monkeypatch):
     assert items["Joins practice"]["proctoring"]["mode"] == "off" and items["Module 2 test (demo)"]["proctoring"]["mode"] == "av"
     s = begin(as_user("a@a.example.org"), o, prac).json()
     assert "proctoring" not in s
-    # the camera is only ever requested on the device check and inside the exam runner
+    # the camera is only ever requested on the device checks and inside the exam runners (tests, and the proctored topic exam)
     users = {str(p.relative_to(WEB)) for p in WEB.rglob("*.tsx") if re.search(r"getUserMedia\(\{[^}]*video", p.read_text())}
-    assert users <= {"app/exam/device-check/page.tsx", "components/proctor.tsx"}, users
+    assert users <= {"app/exam/device-check/page.tsx", "components/proctor.tsx", "components/exam-guard.tsx"}, users
 
 
 def test_unconfigured_provider_shows_unavailable_and_never_protected(db, monkeypatch):
