@@ -4,7 +4,7 @@ import csv
 import io
 import re
 import uuid
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Request
@@ -14,10 +14,10 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app import analytics, diagnostic, gaps, performance
+from app import analytics, diagnostic, performance
 from app.db import get_db
 from app.errors import ApiError, not_found
-from app.models import (Attempt, Blueprint, Course, Decision, Doubt, Enrollment, Intervention, Item, KnowledgeNode, KnowledgeState, MethodFeedback,
+from app.models import (Attempt, Blueprint, Course, Decision, Doubt, Enrollment, Intervention, KnowledgeNode, KnowledgeState, LearnerPosition, MethodFeedback,
                         Offering, Response, ReviewSchedule, User)
 from app.pdftext import text_pdf
 from app.security import Principal, audit, current_principal
@@ -145,24 +145,7 @@ def student_performance(offering_id: uuid.UUID, request: Request, db: Session = 
     enr = list(db.scalars(select(Enrollment).where(Enrollment.offering_id == off.id, Enrollment.status == "active")))
     learners = {e.user_id: db.get(User, e.user_id).display_name for e in enr}
     vids = {e.version_id or off.current_version_id for e in enr} - {None}
-    names: dict = {}
-    pre: dict = {}
-    for vid in vids:
-        names |= diagnostic.names_for(db, vid)
-        pre[vid] = diagnostic.edges(db, vid)
-    atts = {a.id: a for a in db.scalars(select(Attempt).where(Attempt.offering_id == off.id, Attempt.kind == "practice",
-                                                              Attempt.user_id.in_(list(learners))))}
-    resp = list(db.scalars(select(Response).where(Response.attempt_id.in_(list(atts))).order_by(Response.created_at))) if atts else []
-    items = {i.id: i for i in db.scalars(select(Item).where(Item.id.in_({r.item_id for r in resp})))} if resp else {}
-    rows = []
-    for r in resp:
-        a, it = atts[r.attempt_id], items.get(r.item_id)
-        node = a.target_node or (a.state or {}).get("node") or r.node_id
-        if it is None or not node:
-            continue
-        needs = (it.scoring or {}).get("needs") or sorted(diagnostic.graph.prerequisites(pre.get(a.version_id, []), node))
-        rows.append({"learner": r.user_id, "attempt": a.id, "node": node, "item": r.item_id, "stage": gaps.stage(it.difficulty),
-                     "correct": r.correct, "needs": needs})
+    rows, names = performance.practice_rows(db, off.id, vids, list(learners))
     out = performance.build(learners, rows, names)
     cur = off.current_version_id
     course_topics = [{"node": n.external_id, "name": n.name, "co": (n.attrs or {}).get("co"), "week": (n.attrs or {}).get("week")}
@@ -170,13 +153,22 @@ def student_performance(offering_id: uuid.UUID, request: Request, db: Session = 
                                          .order_by(KnowledgeNode.position, KnowledgeNode.external_id))]
     course_topics.sort(key=lambda t: (str(t["co"] or "~"), [int(x) for x in re.findall(r"\d+", t["node"])] or [0]))  # CO1 first, then W1.1, W1.2 … W10.1
     ids = list(learners)
-    signals: dict = defaultdict(lambda: {"help": 0, "doubts": 0, "not_helped": 0})
+    signals: dict = defaultdict(lambda: {"help": 0, "doubts": 0, "not_helped": 0, "unclear": 0})
     for kind, model, cond in (("help", Decision, Decision.reason_code == "help_requested"), ("doubts", Doubt, Doubt.offering_id == off.id),
                               ("not_helped", MethodFeedback, MethodFeedback.outcome == "not_helped")):
         for node, n in db.execute(select(model.node_id, func.count(func.distinct(model.user_id))).where(model.user_id.in_(ids), cond)
                                   .group_by(model.node_id)):
             if node:
                 signals[node][kind] = n
+    parts: dict = defaultdict(Counter)  # notes paragraphs learners marked "I don't get this part"
+    for node, pos in db.execute(select(LearnerPosition.node_id, LearnerPosition.position).where(
+            LearnerPosition.user_id.in_(ids), LearnerPosition.version_id.in_(vids), LearnerPosition.format == "unclear")):
+        marked = (pos or {}).get("parts") or {}
+        if marked:
+            signals[node]["unclear"] = signals[node].get("unclear", 0) + 1
+            parts[node].update(str(t)[:120] for t in marked.values())
+    for node, c in parts.items():
+        signals[node]["unclear_parts"] = [{"text": t, "learners": n} for t, n in c.most_common(3)]
     out["by_co"] = performance.by_co(out["topics"], course_topics, len(learners), signals)
     audit(db, request, p, "evidence.access", "cohort", off.id, view="performance")
     db.commit()

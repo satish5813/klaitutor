@@ -13,3 +13,4 @@ apps/web/test-results/
 apps/web/playwright-report/
 backups/
 *.log
+apps/web/public/brand/

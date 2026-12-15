@@ -17,6 +17,7 @@ router = APIRouter(tags=["study"])
 # hands-on first, then guided, then narrative, then reference
 METHOD_ORDER = ["row_simulation", "count_table", "trace", "application_sim", "flashcards", "whiteboard", "case", "mindmap", "story", "roleplay", "printable"]
 LEITNER_DAYS = [0, 1, 3, 7, 14, 30]  # box -> days until the card is due again
+NOT_A_FORMAT = ("map", "pins", "unclear")  # saved with positions, but not a way of learning to resume
 
 
 def learner_version(db: Session, p: Principal, offering_id: uuid.UUID) -> tuple[Offering, uuid.UUID]:
@@ -53,12 +54,21 @@ def node_assets(node_id: str, offering_id: uuid.UUID, language: str = "en", db: 
     deck = sorted((a for a in rows if a.kind == "slide" and a.language == deck_lang), key=lambda a: a.content.get("n", 0))
     tts = {k: a.content.get("script", "") for a in rows if a.kind == "tts_script" for k in a.depends_on}
     alts = sorted((a for a in rows if a.kind == "alternative"), key=lambda a: METHOD_ORDER.index(a.method) if a.method in METHOD_ORDER else 99)
+    from app import gaps
+    from app.models import Item
+    ex = gaps.worked_examples(list(db.scalars(select(Item).where(Item.version_id == vid, Item.status == "approved", Item.knowledge_ids.contains([node_id])))))
+    examples = [{"stage": st, "question": it.stem.get("text", ""), "options": it.stem.get("options", []), "key": (it.scoring or {}).get("key", []),
+                 "solution": (it.scoring or {}).get("solution", ""), "why_wrong": (it.scoring or {}).get("why_wrong", {}), "hint": (it.hints or [None])[0]}
+                for st, it in ex.items()]  # worked examples, never used in practice or tests (gaps.example_ids)
     return {
-        "node": {"id": node.external_id, "name": node.name, "name_te": node.name_te, "kind": node.kind},
+        "examples": examples,
+        "node": {"id": node.external_id, "name": node.name, "name_te": node.name_te, "kind": node.kind,
+                 "week": (node.attrs or {}).get("week"), "co": (node.attrs or {}).get("co")},
         "offering": {"id": str(off.id), "title": off.title}, "version_id": str(vid), "is_demo": db.get(CourseVersion, vid).is_demo,
         "lessons": [{"id": str(a.id), "level": a.level, "language": a.language, "content": _public(a.content)} for a in lessons],
         "slides": {"language": deck_lang, "fallback": deck_lang != language,
-                   "items": [{"id": str(a.id), "n": a.content.get("n"), "title": a.content.get("title", ""), "elements": slides.layout(a.content)["elements"],
+                   "items": [{"id": str(a.id), "n": a.content.get("n"), "title": a.content.get("title", ""),
+                              "family": a.content.get("layoutId"), "elements": slides.layout(a.content)["elements"],
                               "notes": a.content.get("speakerNotes", ""), "tts": tts.get(a.key, a.content.get("speakerNotes", ""))} for a in deck]},
         "alternatives": [{"id": str(a.id), "method": a.method, "content": _public(a.content)} for a in alts] + _mindmap(rows, alts, language, node.name),
         "videos": [{"id": str(a.id)} | {k: a.content.get(k) for k in ("title", "url", "start", "end", "note", "provider", "embed")}
@@ -72,7 +82,13 @@ def _mindmap(rows: list[Asset], alts: list[Asset], language: str, name: str) -> 
         return []
     maps = sorted((a for a in rows if a.kind == "mindmap" and a.content.get("branches")), key=lambda a: a.language != language)
     return [{"id": str(a.id), "method": "mindmap", "content": {"title": "Mind map", "center": a.content.get("central") or name,
-             "branches": [{"label": b["label"], "children": b.get("points", [])} for b in a.content["branches"]]}} for a in maps[:1]]
+             "branches": [{"label": b["label"], "children": [_tidy(x) for x in b.get("points", [])]} for b in a.content["branches"]]}} for a in maps[:1]]
+
+
+def _tidy(point: str) -> str:
+    """Older mind maps cut points mid-phrase with "…": show the whole clauses before the cut instead."""
+    from app.coursepage import clause
+    return clause(point[:-1], len(point) - 2) if point.endswith("…") else point
 
 
 class PositionIn(BaseModel):
@@ -103,7 +119,7 @@ def get_position(offering_id: uuid.UUID, node_id: str, db: Session = Depends(get
     _, vid = learner_version(db, p, offering_id)
     rows = list(db.scalars(select(LearnerPosition).where(LearnerPosition.user_id == p.id, LearnerPosition.version_id == vid,
                                                          LearnerPosition.node_id == node_id)))
-    last = max(rows, key=lambda r: r.updated_at or datetime.min.replace(tzinfo=UTC), default=None)
+    last = max((r for r in rows if r.format not in NOT_A_FORMAT), key=lambda r: r.updated_at or datetime.min.replace(tzinfo=UTC), default=None)
     return {"last_format": last.format if last else None, "formats": {r.format: r.position for r in rows}}
 
 
@@ -163,3 +179,47 @@ def try_sql(body: SqlTry, db: Session = Depends(get_db), p: Principal = Depends(
     got = r["rows"]
     exp = check.get("expect_rows")
     return {"ok": True, "rows": got[:50], "matches": None if exp is None else sorted(map(repr, got)) == sorted(map(repr, exp))}
+
+
+@router.get("/me/home")
+def my_home(offering_id: uuid.UUID, db: Session = Depends(get_db), p: Principal = Depends(current_principal)):
+    """The learner's home for one course: where they left off, the next topic in syllabus order, and every week's topics with their
+    latest practice result (same rules as the staff report, perf-v1). Fixed rules; no model call."""
+    from app import coursemap, performance
+    from app.models import Course, KnowledgeState
+    off, vid = learner_version(db, p, offering_id)
+    v = db.get(CourseVersion, vid)
+    cm = coursemap.build(db, v)
+    rows, names = performance.practice_rows(db, off.id, {vid}, [p.id])
+    practised = {t["node"]: t for t in performance.build({p.id: ""}, rows, names)["learners"][0]["topics"]}
+    pos = list(db.scalars(select(LearnerPosition).where(LearnerPosition.user_id == p.id, LearnerPosition.version_id == vid,
+                                                        LearnerPosition.format.not_in(NOT_A_FORMAT))
+                          .order_by(LearnerPosition.updated_at.desc())))
+    opened = {x.node_id for x in pos}
+    weeks = []
+    for m in cm["modules"]:
+        for w in m["weeks"]:
+            topics = [{"node": t["id"], "name": t["name"], "co": t["co"],
+                       "status": practised[t["id"]]["status"] if t["id"] in practised else "opened" if t["id"] in opened else "not_started",
+                       "passed": practised.get(t["id"], {}).get("passed", 0), "stopped_at": practised.get(t["id"], {}).get("stopped_at")}
+                      for t in w["topics"] if t["kind"] == "concept"]
+            if topics:
+                weeks.append({"id": w["id"], "name": w["name"], "module": m["name"], "topics": topics})
+    order = [t for w in weeks for t in w["topics"]]
+    where = {t["node"]: (w["name"], t) for w in weeks for t in w["topics"]}
+    from app.models import Attempt
+    last = next((x for x in pos if x.node_id in where), None)
+    att = db.scalar(select(Attempt).where(Attempt.user_id == p.id, Attempt.offering_id == off.id, Attempt.kind == "practice",
+                                          Attempt.target_node.in_(list(where))).order_by(Attempt.updated_at.desc()))
+    # the more recent of: the last material opened, the last practice
+    node, fmt = ((att.target_node, "check") if att and (not last or att.updated_at > last.updated_at) else
+                 (last.node_id, last.format.split(":")[0]) if last else (None, None))
+    cont = {"node": node, "name": where[node][1]["name"], "week": where[node][0], "format": fmt, "status": where[node][1]["status"]} if node else None
+    nxt = next((t for t in order if t["status"] in ("not_started", "opened") and (not cont or t["node"] != cont["node"])), None)
+    states = list(db.scalars(select(KnowledgeState).where(KnowledgeState.user_id == p.id, KnowledgeState.version_id == vid)))
+    now = datetime.now(UTC)
+    course = db.get(Course, off.course_id)
+    count = {k: sum(t["status"] == k for t in order) for k in ("strong", "developing", "weak", "opened", "not_started")}
+    return {"offering": {"id": str(off.id), "title": off.title}, "course": {"code": course.code, "title": course.title}, "is_demo": bool(v.is_demo),
+            "continue": cont, "next": nxt and {**nxt, "week": where[nxt["node"]][0]}, "weeks": weeks, "counts": count | {"total": len(order)},
+            "due": sum(1 for s in states if s.status == "verified" and s.revision_due_at and s.revision_due_at <= now)}

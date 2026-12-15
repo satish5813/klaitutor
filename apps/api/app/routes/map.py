@@ -76,7 +76,8 @@ def node_context(node_id: str, offering_id: uuid.UUID, db: Session = Depends(get
     po_links = list(db.scalars(select(OutcomeLink).where(OutcomeLink.version_id == vid, OutcomeLink.co_code == (co or ""))))
     alts = list(db.scalars(select(Asset).where(Asset.version_id == vid, Asset.node_id == node_id, Asset.kind == "alternative", Asset.status == "approved")))
     minutes = sum(int(a.content.get("duration_min") or 0) for a in alts)
-    last_fmt = max((x for x in data["positions"] if x.node_id == node_id and x.format != "map"), key=lambda x: x.updated_at, default=None)
+    last_fmt = max((x for x in data["positions"] if x.node_id == node_id and x.format not in ("map", "pins", "unclear")),
+                   key=lambda x: x.updated_at, default=None)
     c = base.get("assets") or progress.counts(data, node_id)
     kinds = (("lessons", "notes"), ("slides", "slides"), ("practice_items", "practice questions"), ("alternatives", "other ways to learn"))
     missing = [label for key, label in kinds if not c.get(key)]

@@ -58,3 +58,25 @@ if __name__ == "__main__":  # smallest check of the rules
     weak = [{"difficulty": 1, "correct": False}, {"difficulty": 2, "correct": False}, {"difficulty": 4, "correct": False, "needs": ["P2"]}]
     assert report(weak, n)["verdict"] == "core"
     print("ok")
+
+
+def worked_examples(items: list) -> dict:
+    """The notes show one Easy and one Hard multiple-choice question as worked examples (try it, then open the answer). Fixed rule: the
+    last by external id among the topic's approved practice MCQs of that stage, and only when enough stay for practice (4 Easy / 3 Hard),
+    so practice, checks, the topic exam and revision leave them out. Pass every approved item of one topic."""
+    out = {}
+    for s, need in (("easy", 4), ("hard", 3)):
+        pool = sorted((i for i in items if i.type == "mcq" and i.status == "approved" and i.mode in ("practice", "both") and stage(i.difficulty) == s),
+                      key=lambda i: i.external_id)
+        if len(pool) >= need:
+            out[s] = pool[-1]
+    return out
+
+
+def example_ids(db, vid, node: str) -> set:
+    """Ids of the topic's worked-example questions, to keep them out of anything a learner is assessed on."""
+    from sqlalchemy import select
+
+    from app.models import Item
+    items = db.scalars(select(Item).where(Item.version_id == vid, Item.status == "approved", Item.knowledge_ids.contains([node])))
+    return {i.id for i in worked_examples(list(items)).values()}

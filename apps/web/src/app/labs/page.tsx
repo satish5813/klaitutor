@@ -2,6 +2,8 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useRef, useState } from "react";
+import { FlaskConical } from "lucide-react";
+import { CourseworkTabs } from "@/components/coursework-tabs";
 import { StudentShell } from "@/components/shell";
 import { Badge, Button, Card, DemoLabel, Empty, ErrorState, inputCls, Loading, PageHeader } from "@/components/ui";
 import { type Criterion, GradeView, RunResult, type RunData, STATUS_TEXT, type Sub } from "@/components/work";
@@ -102,8 +104,9 @@ function Inner() {
   const id = sp.get("id") ?? list.data?.items[0]?.id;
   return (
     <StudentShell wide>
-      <PageHeader eyebrow="Coursework" title="Labs"><Link className="text-sm font-semibold text-teal underline" href={`/assignments${o ? `?offering=${o}` : ""}`}>Assignments →</Link></PageHeader>
-      {enr.loading || list.loading ? <Loading /> : !o ? <Empty title="No courses yet" /> : list.error ? <ErrorState error={list.error} /> : !id ? <Empty title="No labs yet" /> : (
+      <PageHeader title="Coursework" lead="Work your teacher sets and marks: assignments, labs and short spoken vivas." />
+      <CourseworkTabs current="/labs" o={o} />
+      {enr.loading || list.loading ? <Loading /> : !o ? <Empty title="No courses yet" /> : list.error ? <ErrorState error={list.error} /> : !id ? <Empty icon={FlaskConical} title="No labs yet">Labs your teacher opens appear here. You write and run code in the page.</Empty> : (
         <>
           {list.data!.items.length > 1 && <nav aria-label="Labs" className="mb-3 flex flex-wrap gap-2">{list.data!.items.map((l) => (
             <Link key={l.id} aria-current={l.id === id ? "page" : undefined} href={`/labs?offering=${o}&id=${l.id}`} className={`rounded-lg border px-3 py-1 text-sm ${l.id === id ? "border-teal" : "border-line"}`}>{l.title}</Link>))}</nav>}

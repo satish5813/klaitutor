@@ -29,6 +29,15 @@ const te: Record<string, string> = {
   Example: "ఉదాహరణ",
   "Slower speech": "నెమ్మదిగా మాట్లాడు",
   "Ask a doubt": "సందేహం అడగండి",
+  Home: "హోమ్",
+  Coursework: "కోర్సు పని",
+  Continue: "కొనసాగించండి",
+  "Start here": "ఇక్కడ మొదలుపెట్టండి",
+  "Up next": "తర్వాత",
+  "Practise this topic": "ఈ టాపిక్ సాధన చేయండి",
+  "Take the topic exam": "టాపిక్ పరీక్ష రాయండి",
+  "Your course, week by week": "వారం వారీగా మీ కోర్సు",
+  "More ways to learn": "నేర్చుకునే ఇతర మార్గాలు",
 };
 
 export type Locale = "en" | "te";

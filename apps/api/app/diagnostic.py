@@ -39,8 +39,10 @@ def prior_status(db: Session, user_id, course: Course, nodes: set[str], now: dat
 
 
 def _candidates(db: Session, vid, node: str) -> list[Item]:
-    return list(db.scalars(select(Item).where(Item.version_id == vid, Item.status == "approved", Item.knowledge_ids.contains([node]),
-                                              Item.type.in_(scoring.auto_types()), Item.mode.in_(("practice", "both")))))
+    from app.gaps import example_ids
+    shown = example_ids(db, vid, node)
+    return [i for i in db.scalars(select(Item).where(Item.version_id == vid, Item.status == "approved", Item.knowledge_ids.contains([node]),
+                                                     Item.type.in_(scoring.auto_types()), Item.mode.in_(("practice", "both")))) if i.id not in shown]
 
 
 def pick(db: Session, vid, node: str, exclude: set[str], seen: set[str]) -> Item | None:

@@ -62,7 +62,7 @@ export default function WrittenAnswersPage() {
   const rows = useQuery(off ? `written:${off}:${marked}` : null, () => call<Row[]>("GET", `/api/v1/faculty/offerings/${off}/written-answers?marked=${marked}`));
   return (
     <AdminShell>
-      <PageHeader eyebrow="Topic exams" title="Written answers to mark">
+      <PageHeader eyebrow="Teaching" title="Written answers to mark">
         <p className="max-w-2xl text-muted">Answers at the higher levels of a topic exam are written. Score them with the course page rubric; the student&apos;s exam continues once you save.</p>
       </PageHeader>
       <div className="mb-4 flex flex-wrap items-center gap-3">

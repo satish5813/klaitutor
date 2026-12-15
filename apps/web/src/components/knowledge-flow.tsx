@@ -103,7 +103,7 @@ function Inner({ nodes, edges, selected, onSelect, onConnect, direction = "RIGHT
   return (
     <div className="h-full w-full" aria-label={ariaLabel} role="group">
       {ready && <ReactFlow
-        key={`${fitKey}|${layoutKey}`} fitView={!restore} fitViewOptions={{ padding: 0.15, maxZoom: 1.1 }} defaultViewport={restore ? initialViewport! : undefined}
+        key={`${fitKey}|${layoutKey}`} fitView={!restore} fitViewOptions={{ padding: 0.15, maxZoom: selected ? 0.85 : 1.1, minZoom: 0.6, nodes: selected ? [{ id: selected }] : undefined }} defaultViewport={restore ? initialViewport! : undefined}
         nodes={rfNodes} edges={rfEdges} nodeTypes={nodeTypes} nodesDraggable={false} nodesConnectable={!!onConnect}
         onNodeClick={(_, n) => onSelect?.(n.id)} onConnect={onConnect ? (c: Connection) => c.source && c.target && onConnect({ source: c.source, target: c.target }) : undefined}
         onMoveEnd={(_, v) => onViewport?.(v)} minZoom={0.2} maxZoom={2} proOptions={{ hideAttribution: true }} nodesFocusable

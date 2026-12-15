@@ -4,15 +4,16 @@ import { Badge } from "./ui";
 
 export type TopicState = "weak" | "developing" | "strong";
 export type CoTopic = { node: string; name: string; week: string | null; practised: number; not_practised: number; weak: number; developing: number; strong: number;
-  understood_pct: number | null; verdict: "understood" | "attention" | "mixed" | "too_few"; signals: { help: number; doubts: number; not_helped: number } };
+  understood_pct: number | null; verdict: "understood" | "attention" | "mixed" | "too_few"; signals: { help: number; doubts: number; not_helped: number; unclear?: number; unclear_parts?: { text: string; learners: number }[] } };
 export type CoGroup = { co: string; topics: CoTopic[]; weak: number; developing: number; strong: number };
 
-/** Status colours (validated: light surface, CVD floor band, so every segment also carries its count and the legend names it). */
+/** The learner's own progress colours, as an ordered scale (yellow → light teal → teal), so staff and students read one language.
+ *  Every segment carries its count, the legend names each state and "Show as table" gives the numbers, so colour is never alone. */
 export const STATE: Record<TopicState | "none", { label: string; fill: string; text: string }> = {
-  weak: { label: "Weak (stopped at Easy or Medium)", fill: "#b91c1c", text: "text-white" },
-  developing: { label: "Developing (past Medium, Hard not yet)", fill: "#d97706", text: "text-white" },
-  strong: { label: "Strong (passed Hard)", fill: "#15803d", text: "text-white" },
-  none: { label: "Not practised yet", fill: "#e7e1d4", text: "text-muted" },
+  weak: { label: "Weak (stopped at Easy or Medium)", fill: "#f5c542", text: "text-ink" },
+  developing: { label: "Developing (past Medium, Hard not yet)", fill: "#6fb8ab", text: "text-ink" },
+  strong: { label: "Strong (passed Hard)", fill: "#0f766e", text: "text-white" },
+  none: { label: "Not practised yet", fill: "#e7ecea", text: "text-muted" },
 };
 const ORDER: (TopicState | "none")[] = ["weak", "developing", "strong", "none"];
 const VERDICT: Record<CoTopic["verdict"], { label: string; tone: "teal" | "warn" | "neutral" | "lavender" }> = {
@@ -28,10 +29,12 @@ export function Legend() {
 }
 
 function Signals({ s }: { s: CoTopic["signals"] }) {
-  const parts = [[s.help, "pressed “I didn't understand”"], [s.doubts, "asked the teacher"], [s.not_helped, "said an explanation did not help"]] as const;
+  const parts = [[s.help, "pressed “I didn't understand”"], [s.doubts, "asked the teacher"], [s.not_helped, "said an explanation did not help"],
+    [s.unclear ?? 0, "marked a part of the notes as unclear"]] as const;
   const shown = parts.filter(([n]) => n > 0);
   if (!shown.length) return null;
-  return <span className="text-xs">{shown.map(([n, t]) => `${n} ${t}`).join(" · ")}</span>;
+  return <span className="text-xs">{shown.map(([n, t]) => `${n} ${t}`).join(" · ")}
+    {!!s.unclear_parts?.length && <span className="mt-1 block text-muted">Unclear in the notes: {s.unclear_parts.map((p) => `“${p.text}” (${p.learners})`).join("; ")}</span>}</span>;
 }
 
 /** One topic as a 100% bar over every enrolled student: weak, developing, strong, not practised. */

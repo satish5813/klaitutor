@@ -9,7 +9,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
-from app import diagnostic, retention, rules, scoring
+from app import diagnostic, gaps, retention, rules, scoring
 from app.config import settings
 from app.db import get_db
 from app.errors import ApiError, not_found
@@ -34,6 +34,8 @@ def _pick(db: Session, s: ReviewSchedule) -> dict | None:
     """Prefer a question not answered before, then a new context, so a recall shows memory rather than a remembered answer."""
     items = list(db.scalars(select(Item).where(Item.version_id == s.version_id, Item.status == "approved", Item.mode.in_(("practice", "both")),
                                               Item.type.in_(scoring.auto_types()), Item.knowledge_ids.contains([s.node_id]))))
+    shown = gaps.example_ids(db, s.version_id, s.node_id)
+    items = [i for i in items if i.id not in shown]
     if not items:
         return None
     seen = {r.item_id: r.context for r in db.scalars(select(Response).where(Response.user_id == s.user_id, Response.node_id == s.node_id))}

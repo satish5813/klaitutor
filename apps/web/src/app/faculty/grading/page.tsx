@@ -1,4 +1,5 @@
 "use client";
+import { ClipboardCheck } from "lucide-react";
 import { useState } from "react";
 import { AdminShell } from "@/components/shell";
 import { Badge, Button, Card, Empty, ErrorState, inputCls, Loading, PageHeader } from "@/components/ui";
@@ -145,7 +146,7 @@ export default function Page() {
   const queue = useQuery(o ? `grading:${o}:${status}` : null, () => call<QRow[]>("GET", `/api/v1/faculty/grading?offering_id=${o}&status=${status}`));
   return (
     <AdminShell>
-      <PageHeader eyebrow="Faculty desk" title="Grading">
+      <PageHeader eyebrow="Teaching" title="Grading" lead="Mark submitted coursework against its rubric. Marks are yours; nothing is marked automatically.">
         <div className="flex gap-2">
           {(offs.data?.length ?? 0) > 1 && <select aria-label="Offering" className="rounded-lg border border-line bg-white px-2 py-1" value={o} onChange={(e) => setPick(e.target.value)}>{offs.data!.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}</select>}
           <select aria-label="Show" className="rounded-lg border border-line bg-white px-2 py-1" value={status} onChange={(e) => setStatus(e.target.value)}>
@@ -153,13 +154,14 @@ export default function Page() {
         </div>
       </PageHeader>
       {offs.loading || queue.loading ? <Loading /> : !o ? <Empty title="No offerings" /> : queue.error ? <ErrorState error={queue.error} /> : (
-        <div className="grid gap-4 lg:grid-cols-[300px_1fr]">
-          <Card aria-label="Queue">{!queue.data!.length ? <p className="text-sm text-muted">Nothing here.</p> : <ul className="space-y-1">{queue.data!.map((r) => (
-            <li key={r.id}><button aria-current={sel === r.id} onClick={() => setSel(r.id)} className={`w-full rounded-lg p-2 text-left text-sm hover:bg-canvas ${sel === r.id ? "bg-canvas font-semibold" : ""}`}>
-              {r.learner} · {r.assignment}<span className="block text-xs font-normal text-muted">rev {r.revision} · {r.submitted_at && ist(r.submitted_at)}</span></button></li>))}</ul>}</Card>
-          {sel ? <Detail key={sel} id={sel} onSaved={queue.reload} /> : <p className="text-muted">Choose a submission.</p>}
+        !queue.data!.length ? <Empty icon={ClipboardCheck} title={status === "submitted" ? "Nothing to grade" : "No submissions here"}>Submitted assignments and labs appear here. You mark them against the rubric and return them with feedback.</Empty> : (
+        <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
+          <Card aria-label="Queue" className="rounded-3xl"><ul className="space-y-1">{queue.data!.map((r) => (
+            <li key={r.id}><button aria-current={sel === r.id} onClick={() => setSel(r.id)} className={`w-full rounded-xl p-2.5 text-left text-sm hover:bg-canvas ${sel === r.id ? "bg-teal-soft font-semibold" : ""}`}>
+              {r.learner} · {r.assignment}<span className="block text-xs font-normal text-muted">rev {r.revision} · {r.submitted_at && ist(r.submitted_at)}</span></button></li>))}</ul></Card>
+          {sel ? <Detail key={sel} id={sel} onSaved={queue.reload} /> : <p className="grid place-items-center rounded-3xl border border-dashed border-line p-8 text-muted">Choose a submission on the left to mark it.</p>}
         </div>
-      )}
+      ))}
       {o && <Vivas o={o} />}
     </AdminShell>
   );

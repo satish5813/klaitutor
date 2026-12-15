@@ -266,6 +266,8 @@ def _next_practice(db: Session, st: dict, user_id, vid, seed: str) -> dict:
     seen = {str(i) for i in db.scalars(select(Response.item_id).where(Response.user_id == user_id, Response.version_id == vid))}
     pool = list(db.scalars(select(Item).where(Item.version_id == vid, Item.status == "approved", Item.knowledge_ids.contains([st["node"]]),
                                               Item.type.in_((*scoring.auto_types(), "short", "case")), Item.mode.in_(("practice", "both")))))
+    shown = gaps.example_ids(db, vid, st["node"])
+    pool = [i for i in pool if i.id not in shown]
     stage_of = {str(i.id): gaps.stage(i.difficulty) for i in pool}
     first: dict[str, bool | None] = {}
     for r in db.scalars(select(Response).where(Response.attempt_id == uuid.UUID(seed)).order_by(Response.created_at)):

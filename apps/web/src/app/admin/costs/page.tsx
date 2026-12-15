@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { AdminShell } from "@/components/shell";
-import { Badge, Button, Card, ErrorState, inputCls, Loading, PageHeader } from "@/components/ui";
+import { Badge, Button, Card, ErrorState, inlineInputCls, Loading, PageHeader } from "@/components/ui";
 import { ApiErr, call } from "@/lib/api";
 import { ist, rupees, useQuery } from "@/lib/hooks";
 import { hasRole, useSession } from "@/lib/session";
@@ -31,7 +31,7 @@ function BudgetRow({ b, courses, onDone, canEdit }: { b: Bud; courses: Costs["co
     <tr className="border-t border-line align-top">
       <td className="py-1.5">{SCOPE[b.scope] ?? b.scope}{name ? ` · ${name}` : ""}<span className="block text-xs text-muted">{b.period}</span></td>
       <td>{r(b.committed_paise)}<span className="block text-xs text-muted">{b.utilisation_pct}%{b.alerted.length ? ` · alerted at ${b.alerted.join(", ")}%` : ""}</span></td>
-      <td>{canEdit ? <input aria-label="Cap in rupees" className={`${inputCls} w-28`} inputMode="decimal" value={cap} onChange={(e) => setCap(e.target.value)} /> : r(b.cap_paise)}</td>
+      <td>{canEdit ? <input aria-label="Cap in rupees" className={`${inlineInputCls} w-28`} inputMode="decimal" value={cap} onChange={(e) => setCap(e.target.value)} /> : r(b.cap_paise)}</td>
       <td>{b.kill_switch ? <Badge tone="warn">Spending off</Badge> : <Badge tone="teal">On</Badge>}</td>
       {canEdit && <td className="space-x-1 whitespace-nowrap"><Button size="sm" variant="ghost" onClick={() => save(b.kill_switch)}>Save cap</Button>
         <Button size="sm" variant={b.kill_switch ? "secondary" : "danger"} onClick={() => save(!b.kill_switch)}>{b.kill_switch ? "Turn on" : "Switch off"}</Button>
@@ -51,10 +51,10 @@ function NewBudget({ c, onDone }: { c: Costs; onDone: () => void }) {
   }
   return (
     <form onSubmit={submit} className="mt-3 flex flex-wrap items-end gap-2 text-sm">
-      <select aria-label="Scope" className={`${inputCls} w-auto`} value={scope} onChange={(e) => setScope(e.target.value)}>{Object.entries(SCOPE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-      {scope === "provider" && <select aria-label="Provider" name="scope_ref" className={`${inputCls} w-auto`}>{c.provider_names.map((p) => <option key={p}>{p}</option>)}</select>}
-      {scope === "course" && <select aria-label="Course" name="scope_ref" className={`${inputCls} w-auto`}>{c.courses.map((x) => <option key={x.course_id} value={x.course_id}>{x.code}</option>)}</select>}
-      <input aria-label="Cap in rupees" name="cap" required inputMode="decimal" placeholder="Cap (₹)" className={`${inputCls} w-28`} />
+      <select aria-label="Scope" className={`${inlineInputCls} w-auto`} value={scope} onChange={(e) => setScope(e.target.value)}>{Object.entries(SCOPE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+      {scope === "provider" && <select aria-label="Provider" name="scope_ref" className={`${inlineInputCls} w-auto`}>{c.provider_names.map((p) => <option key={p}>{p}</option>)}</select>}
+      {scope === "course" && <select aria-label="Course" name="scope_ref" className={`${inlineInputCls} w-auto`}>{c.courses.map((x) => <option key={x.course_id} value={x.course_id}>{x.code}</option>)}</select>}
+      <input aria-label="Cap in rupees" name="cap" required inputMode="decimal" placeholder="Cap (₹)" className={`${inlineInputCls} w-28`} />
       <Button size="sm" type="submit">Add or update budget</Button>{err && <span className="text-st-support">{err.message}</span>}
     </form>
   );
@@ -72,10 +72,10 @@ function Statement({ c, onDone }: { c: Costs; onDone: () => void }) {
   }
   return (
     <form onSubmit={submit} className="mt-2 flex flex-wrap items-end gap-2 text-sm">
-      <select aria-label="Provider" name="provider" className={`${inputCls} w-auto`}>{c.provider_names.map((p) => <option key={p}>{p}</option>)}</select>
-      <input aria-label="Month" name="period" type="month" required className={`${inputCls} w-auto`} />
-      <input aria-label="Amount in rupees" name="amount" required inputMode="decimal" placeholder="Invoice amount (₹)" className={`${inputCls} w-36`} />
-      <input aria-label="Invoice reference" name="reference" required minLength={3} placeholder="Invoice reference" className={`${inputCls} w-auto`} />
+      <select aria-label="Provider" name="provider" className={`${inlineInputCls} w-auto`}>{c.provider_names.map((p) => <option key={p}>{p}</option>)}</select>
+      <input aria-label="Month" name="period" type="month" required className={`${inlineInputCls} w-auto`} />
+      <input aria-label="Amount in rupees" name="amount" required inputMode="decimal" placeholder="Invoice amount (₹)" className={`${inlineInputCls} w-36`} />
+      <input aria-label="Invoice reference" name="reference" required minLength={3} placeholder="Invoice reference" className={`${inlineInputCls} w-auto`} />
       <Button size="sm" type="submit">Check against ledger</Button>{msg && <p className="w-full text-sm" role="status">{msg}</p>}
     </form>
   );
@@ -88,7 +88,7 @@ function Reconcile({ id, onDone }: { id: string; onDone: () => void }) {
     try { await call("POST", `/api/v1/admin/reservations/${id}/reconcile`, { actual_paise: amt ? String(Math.round(Number(amt) * 100)) : null, note: amt ? "Amount from provider console" : "No provider record; kept at upper bound" }); onDone(); }
     catch (e) { setErr(e as ApiErr); }
   };
-  return <span className="flex flex-wrap items-center gap-1"><input aria-label="Actual amount in rupees" className={`${inputCls} w-24`} placeholder="₹ if known" value={amt} onChange={(e) => setAmt(e.target.value)} />
+  return <span className="flex flex-wrap items-center gap-1"><input aria-label="Actual amount in rupees" className={`${inlineInputCls} w-24`} placeholder="₹ if known" value={amt} onChange={(e) => setAmt(e.target.value)} />
     <Button size="sm" onClick={go}>{amt ? "Settle" : "Keep upper bound"}</Button>{err && <span className="text-xs text-st-support">{err.message}</span>}</span>;
 }
 

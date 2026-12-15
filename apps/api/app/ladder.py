@@ -34,8 +34,10 @@ def written(it: Item) -> bool:
 
 def _items(db: Session, vid, node: str, with_written: bool) -> list[Item]:
     types = (*scoring.auto_types(), "short", "case") if with_written else scoring.auto_types()
-    return list(db.scalars(select(Item).where(Item.version_id == vid, Item.status == "approved", Item.knowledge_ids.contains([node]),
-                                              Item.type.in_(types), Item.mode.in_(("practice", "both")))))
+    from app.gaps import example_ids
+    shown = example_ids(db, vid, node)
+    return [i for i in db.scalars(select(Item).where(Item.version_id == vid, Item.status == "approved", Item.knowledge_ids.contains([node]),
+                                                     Item.type.in_(types), Item.mode.in_(("practice", "both")))) if i.id not in shown]
 
 
 def _seen(db: Session, user_id, vid) -> set[str]:

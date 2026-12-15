@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { AdminShell } from "@/components/shell";
-import { Badge, Button, Card, Dialog, Empty, ErrorState, Field, inputCls, Loading, PageHeader } from "@/components/ui";
+import { Badge, Button, Card, Dialog, Empty, ErrorState, Field, inlineInputCls, inputCls, Loading, PageHeader } from "@/components/ui";
 import { api, ApiErr, call, unwrap } from "@/lib/api";
 import { useQuery } from "@/lib/hooks";
 import { hasRole, useSession } from "@/lib/session";
@@ -20,6 +20,7 @@ export default function People() {
   const [err, setErr] = useState<ApiErr>();
   const [edit, setEdit] = useState<Person>();
   const [programme, setProgramme] = useState("");
+  const [inactive, setInactive] = useState(false);
   const [department, setDepartment] = useState("");
   const units = useQuery("units", () => call<{ departments: Unit[]; programmes: Unit[] }>("GET", "/api/v1/admin/units"));
   const people = useQuery(`people:${q}:${programme}:${department}`, () => unwrap(api.GET("/api/v1/admin/people", { params: { query: { q, programme, department } } })));
@@ -61,11 +62,12 @@ export default function People() {
         <label htmlFor="q" className="text-sm font-semibold">Search</label>
         <div className="mt-1 flex flex-wrap gap-2">
           <input id="q" className={`${inputCls} max-w-sm`} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, email or roll no" />
-          <select aria-label="Department" className={`${inputCls} w-auto`} value={department} onChange={(e) => setDepartment(e.target.value)}>
+          <select aria-label="Department" className={`${inlineInputCls} w-auto`} value={department} onChange={(e) => setDepartment(e.target.value)}>
             <option value="">All departments</option>{units.data?.departments.map((u) => <option key={u.id} value={u.code}>{u.code} · {u.name}</option>)}</select>
-          <select aria-label="Programme" className={`${inputCls} w-auto`} value={programme} onChange={(e) => setProgramme(e.target.value)}>
+          <select aria-label="Programme" className={`${inlineInputCls} w-auto`} value={programme} onChange={(e) => setProgramme(e.target.value)}>
             <option value="">All programmes</option>{units.data?.programmes.filter((u) => !department || u.department === department)
               .map((u) => <option key={u.id} value={u.code}>{u.code} · {u.name}</option>)}</select>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={inactive} onChange={(e) => setInactive(e.target.checked)} /> Show people who cannot sign in</label>
         </div>
         <div className="mt-4 overflow-x-auto">
           {people.loading && <Loading />}
@@ -75,7 +77,7 @@ export default function People() {
             <table className="w-full text-left text-sm">
               <thead className="text-muted"><tr><th className="py-2">Name</th><th>ID</th><th>Email</th><th>Programme · section</th><th>Roles</th><th>Classes</th><th /></tr></thead>
               <tbody className="divide-y divide-line">
-                {people.data.map((p) => (
+                {people.data.filter((p) => inactive || p.active).map((p) => (
                   <tr key={p.id}>
                     <td className="py-2 font-semibold">{p.display_name} {p.is_demo && <Badge tone="demo">Demo</Badge>} {!p.active && <Badge tone="warn">Inactive</Badge>}</td>
                     <td>{p.profile?.institution_id ?? ""}</td>

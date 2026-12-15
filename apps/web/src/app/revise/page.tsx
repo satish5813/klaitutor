@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { type Answer, Question, type QuestionView } from "@/components/question";
 import { StudentShell } from "@/components/shell";
+import { CalendarCheck, Clock3 } from "lucide-react";
 import { Badge, Button, Card, Empty, ErrorState, Loading, PageHeader } from "@/components/ui";
 import { ApiErr, call } from "@/lib/api";
 import { ist, useQuery } from "@/lib/hooks";
@@ -37,7 +38,7 @@ function Recall({ o, r, onDone }: { o: string; r: Row; onDone: () => void }) {
           <p>{res.message}</p>
           {!res.correct && res.solution && <p className="text-muted">Key idea: {res.solution}</p>}
           <p className="text-muted">Next review in {res.interval_days} day{res.interval_days > 1 ? "s" : ""} ({ist(res.next_due_at)}).</p>
-          {!res.correct && <Link className="text-teal underline" href={`/study/${o}?node=${r.node}`}>{ACTION_TEXT[res.next.action] ?? "Open this concept"} →</Link>}
+          {!res.correct && <Link className="text-teal underline" href={`/study/${o}/lesson/${encodeURIComponent(r.node)}`}>{ACTION_TEXT[res.next.action] ?? "Open this concept"} →</Link>}
           <div><Button size="sm" onClick={onDone}>Done</Button></div>
         </div>
       ) : r.question ? (
@@ -47,9 +48,25 @@ function Recall({ o, r, onDone }: { o: string; r: Row; onDone: () => void }) {
           {hint ? <p className="rounded-lg bg-canvas p-2 text-sm">Hint: {hint}</p>
             : <button className="text-sm text-teal underline" onClick={async () => { try { setHint((await call<{ hint: string }>("POST", `/api/v1/review/${r.id}/hint`)).hint); } catch (e) { setErr(e as ApiErr); } }}>Show a hint</button>}
         </div>
-      ) : <p className="mt-2 text-sm text-muted">No recall question is available yet. <Link className="text-teal underline" href={`/study/${o}?node=${r.node}`}>Open the notes</Link>.</p>}
+      ) : <p className="mt-2 text-sm text-muted">No recall question is available yet. <Link className="text-teal underline" href={`/study/${o}/lesson/${encodeURIComponent(r.node)}`}>Open the notes</Link>.</p>}
       {err && <ErrorState error={err} />}
     </Card>
+  );
+}
+
+/** How recall spacing works, drawn as a line of growing gaps. */
+function Spacing({ days, note }: { days: number[]; note: string }) {
+  return (
+    <section aria-label="How revision is spaced" className="rounded-3xl border border-line bg-surface p-5">
+      <ol className="flex items-end gap-1 overflow-x-auto pb-1" aria-label={`Recall after ${days.join(", ")} days`}>
+        {days.map((d, i) => (
+          <li key={d} className="flex items-center gap-1">
+            {i > 0 && <span aria-hidden="true" className="h-0.5 bg-teal/40" style={{ width: `${Math.min(14 + i * 10, 64)}px` }} />}
+            <span className="flex flex-col items-center"><span aria-hidden="true" className="size-3 rounded-full bg-teal" /><span className="tabular mt-1 text-xs text-muted">{d}d</span></span>
+          </li>))}
+      </ol>
+      <p className="mt-3 text-sm text-muted">Remember it without help and the next recall moves further out. Miss it and it comes back sooner, with that topic&apos;s notes reopened. {note}</p>
+    </section>
   );
 }
 
@@ -61,15 +78,15 @@ function Inner() {
   const q = useQuery(o ? `due:${o}` : null, () => call<Due>("GET", `/api/v1/me/due?offering_id=${o}`));
   return (
     <StudentShell>
-      <PageHeader eyebrow={t("Revise")} title={t("Revise")} />
+      <PageHeader title={t("Revise")} lead="One short question from memory keeps a topic fresh." />
       {enr.loading || q.loading ? <Loading /> : !o ? <Empty title="No courses yet" /> : q.error ? <ErrorState error={q.error} onRetry={q.reload} /> : (
         <div className="space-y-4">
-          <p className="text-sm text-muted">Short recalls keep what you learned. Remembering without help spaces the next one further out ({q.data!.intervals.join(", ")} days); a miss brings it closer and reopens just that concept. {q.data!.note}</p>
+          <Spacing days={q.data!.intervals} note={q.data!.note} />
           {q.data!.paused ? <Card><p>Reviews pause while you have a test open.</p></Card>
             : q.data!.due.length ? q.data!.due.map((r) => <Recall key={r.id + r.due_at} o={o} r={r} onDone={q.reload} />)
-              : <Empty title="Nothing due right now">Concepts you verify are scheduled here automatically.</Empty>}
-          {!!q.data!.upcoming.length && <Card aria-label="Coming up"><h2 className="font-bold">Coming up</h2><ul className="mt-2 divide-y divide-line text-sm">{q.data!.upcoming.map((r) => (
-            <li key={r.id} className="flex justify-between gap-2 py-2"><Link className="hover:underline" href={`/study/${o}?node=${r.node}`}>{r.name}</Link>
+              : <Empty icon={CalendarCheck} title="Nothing due right now">When you master a topic, it comes back here for a one-question recall.</Empty>}
+          {!!q.data!.upcoming.length && <Card aria-label="Coming up"><h2 className="flex items-center gap-2 font-bold"><Clock3 aria-hidden="true" size={18} className="text-teal" />Coming up</h2><ul className="mt-2 divide-y divide-line text-sm">{q.data!.upcoming.map((r) => (
+            <li key={r.id} className="flex justify-between gap-2 py-2"><Link className="hover:underline" href={`/study/${o}/lesson/${encodeURIComponent(r.node)}`}>{r.name}</Link>
               <span className="text-muted">{ist(r.due_at)} · every {r.interval_days} day{r.interval_days > 1 ? "s" : ""}{r.last ? ` · last ${r.last.correct ? (r.last.hinted ? "with a hint" : "remembered") : "missed"}` : ""}</span></li>))}</ul></Card>}
         </div>
       )}

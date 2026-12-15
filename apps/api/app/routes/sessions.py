@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
-from app import proctor, runner, scoring
+from app import gaps, proctor, runner, scoring
 from app.db import get_db
 from app.errors import ApiError, not_found
 from app.models import Attempt, Blueprint, Enrollment, Item, Offering, Response, User
@@ -98,7 +98,8 @@ def assemble(db: Session, bp: Blueprint, user_id, vid, seed: str, band: int) -> 
                                Item.mode.in_(modes), Item.type.in_([cell["type"]] if cell.get("type") else types))
         if cell.get("btl"):
             q = q.where(Item.btl == cell["btl"])
-        pool = [i for i in db.scalars(q) if str(i.id) not in taken]
+        shown = gaps.example_ids(db, vid, cell["knowledge_id"])
+        pool = [i for i in db.scalars(q) if str(i.id) not in taken and i.id not in shown]
         rng.shuffle(pool)
         pool.sort(key=lambda i: (history.get(str(i.id), 0), 0 if bp.controlled else abs(i.difficulty - band)))
         count = int(cell.get("count", 1))

@@ -105,7 +105,7 @@ export default function Page() {
   const o = pick ?? offs.data?.[0]?.id;
   return (
     <AdminShell>
-      <PageHeader eyebrow="Faculty desk" title="Questions from learners">
+      <PageHeader eyebrow="Teaching" title="Questions from learners" lead="Questions the course material could not answer, and draft answers to check before learners see them.">
         {(offs.data?.length ?? 0) > 1 && <select aria-label="Offering" className="rounded-lg border border-line bg-white px-2 py-1" value={o} onChange={(e) => setPick(e.target.value)}>
           {offs.data!.map((x) => <option key={x.id} value={x.id}>{x.title}{x.waiting ? ` (${x.waiting} waiting)` : ""}</option>)}</select>}
       </PageHeader>

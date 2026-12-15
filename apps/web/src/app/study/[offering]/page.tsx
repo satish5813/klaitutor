@@ -213,7 +213,7 @@ function StudyMap() {
         <div role="group" aria-label="View" className="flex rounded-xl border border-line bg-white p-0.5">{(["map", "list"] as const).map((v) => <button key={v} aria-pressed={view === v} onClick={() => setView(v)} className={`rounded-lg px-3 py-1 font-semibold ${view === v ? "bg-ink text-white" : ""}`}>{v === "map" ? "Map" : "List"}</button>)}</div>
         {view === "map" && <div role="group" aria-label="Layout" className="flex rounded-xl border border-line bg-white p-0.5">{(["overview", "path"] as const).map((m) => <button key={m} aria-pressed={mode === m} onClick={() => go(sel, m)} className={`rounded-lg px-3 py-1 font-semibold ${mode === m ? "bg-teal text-white" : ""}`}>{m === "overview" ? "Whole course" : "Focus path"}</button>)}</div>}
         <label className="flex items-center gap-1"><input type="checkbox" checked={gaps} onChange={(e) => setGaps(e.target.checked)} /> Show gaps only</label>
-        {view === "map" && <><Button size="sm" variant="ghost" onClick={() => setFit((x) => x + 1)}>Fit view</Button><Button size="sm" variant="ghost" onClick={() => router.back()}>← Back</Button></>}
+        {view === "map" && <><Button size="sm" variant="ghost" onClick={() => setFit((x) => x + 1)}>Back to this topic</Button><Button size="sm" variant="ghost" onClick={() => router.back()}>← Back</Button></>}
         <span className="ml-auto text-xs text-muted">{d.summary.verified} verified · {d.summary.developing + d.summary.learning} in progress · {d.summary.support} need support · {d.summary.unknown} not yet checked</span>
       </div>
       <div className="flex min-h-0 flex-1 gap-3">

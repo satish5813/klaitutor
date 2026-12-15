@@ -115,7 +115,33 @@ def by_co(topics: list[dict], course_topics: list[dict], enrolled: int, signals:
         row = {"node": ct["node"], "name": ct["name"], "week": ct.get("week"), "practised": n, "not_practised": max(0, enrolled - n),
                "weak": t.get("weak", 0), "developing": t.get("developing", 0), "strong": t.get("strong", 0),
                "understood_pct": round(t["past_medium"] * 100 / n) if n else None, "verdict": verdict,
-               "signals": signals.get(ct["node"], {"help": 0, "doubts": 0, "not_helped": 0})}
+               "signals": signals.get(ct["node"], {"help": 0, "doubts": 0, "not_helped": 0, "unclear": 0})}
         groups.setdefault(ct.get("co") or "Other", []).append(row)
     return [{"co": co, "topics": rows, "weak": sum(r["weak"] for r in rows), "strong": sum(r["strong"] for r in rows),
              "developing": sum(r["developing"] for r in rows)} for co, rows in groups.items()]
+
+
+def practice_rows(db, offering_id, version_ids, user_ids) -> tuple[list[dict], dict[str, str]]:
+    """One row per practice answer of these users in this offering, oldest first, in the shape build() reads; plus topic names."""
+    from sqlalchemy import select
+
+    from app import diagnostic, gaps
+    from app.models import Attempt, Item, Response
+    names: dict = {}
+    pre: dict = {}
+    for vid in version_ids:
+        names |= diagnostic.names_for(db, vid)
+        pre[vid] = diagnostic.edges(db, vid)
+    atts = {a.id: a for a in db.scalars(select(Attempt).where(Attempt.offering_id == offering_id, Attempt.kind == "practice", Attempt.user_id.in_(user_ids)))}
+    resp = list(db.scalars(select(Response).where(Response.attempt_id.in_(list(atts))).order_by(Response.created_at))) if atts else []
+    items = {i.id: i for i in db.scalars(select(Item).where(Item.id.in_({r.item_id for r in resp})))} if resp else {}
+    rows = []
+    for r in resp:
+        a, it = atts[r.attempt_id], items.get(r.item_id)
+        node = a.target_node or (a.state or {}).get("node") or r.node_id
+        if it is None or not node:
+            continue
+        needs = (it.scoring or {}).get("needs") or sorted(diagnostic.graph.prerequisites(pre.get(a.version_id, []), node))
+        rows.append({"learner": r.user_id, "attempt": a.id, "node": node, "item": r.item_id, "stage": gaps.stage(it.difficulty),
+                     "correct": r.correct, "needs": needs})
+    return rows, names

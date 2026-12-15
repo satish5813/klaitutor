@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import { Briefcase, CircleDot, Lightbulb, ListChecks, TriangleAlert, Workflow } from "lucide-react";
 import { call } from "@/lib/api";
 import type { El } from "@/lib/slides";
 import { SlideCanvas } from "./slide-canvas";
@@ -60,7 +61,26 @@ export function SpeechBar({ text, lang }: { text: string; lang: string }) {
 }
 
 /* ------------------------------------------------------------------ slides */
-export type SlideItem = { id: string; n: number; title: string; elements: El[]; notes: string; tts: string };
+export type SlideItem = { id: string; n: number; title: string; family?: string; elements: El[]; notes: string; tts: string };
+/** On a phone a 16:9 slide would shrink its text to 9px, so the same content is shown as a readable card. */
+function SlideReading({ s, lang }: { s: SlideItem; lang: string }) {
+  const title = s.elements.find((e) => e.role === "title");
+  return (
+    <div lang={lang} className="rounded-2xl border border-line bg-surface p-5 sm:hidden">
+      <h3 className="text-xl font-bold leading-snug"><span className="bg-[linear-gradient(transparent_64%,var(--color-marker)_64%)] [box-decoration-break:clone]"><M t={title?.text ?? s.title} /></span></h3>
+      <div className="mt-4 space-y-3 text-[16px] leading-relaxed">
+        {s.elements.filter((e) => e !== title && e.role !== "sources").map((e) => {
+          if (e.kind === "list") { const L = e.numbered ? "ol" : "ul"; return <L key={e.role} className={`${e.numbered ? "list-decimal" : "list-disc"} space-y-1.5 pl-5 marker:text-teal`}>{e.items?.map((t, k) => <li key={k}><M t={t} /></li>)}</L>; }
+          if (e.kind === "table") return <div key={e.role} className="overflow-x-auto"><table className="w-full border-collapse text-sm"><tbody>{e.rows?.map((r, k) => <tr key={k} className={k === 0 ? "border-b-2 border-ink font-bold" : "border-b border-line"}>{r.map((c, j) => <td key={j} className="px-2 py-1.5"><M t={c} /></td>)}</tr>)}</tbody></table></div>;
+          // eslint-disable-next-line @next/next/no-img-element -- approved slide media
+          if (e.kind === "image") return e.src ? <img key={e.role} src={e.src} alt={e.alt ?? ""} className="mx-auto max-h-64" /> : null;
+          return e.mono ? <pre key={e.role} className="overflow-x-auto rounded-xl bg-ink p-3 text-[13px] text-white">{e.text}</pre> : <p key={e.role} className={e.bold ? "font-bold" : ""}><M t={e.text ?? ""} /></p>;
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function SlidesPlayer({ items, lang, fallback, demo, pos, onPos }: { items: SlideItem[]; lang: string; fallback: boolean; demo?: boolean } & Omit<Props<unknown>, "content">) {
   const i = Math.min(Math.max(num(pos.index, 1), 1), items.length) - 1;
   const s = items[i];
@@ -74,7 +94,10 @@ export function SlidesPlayer({ items, lang, fallback, demo, pos, onPos }: { item
   return (
     <div className="space-y-3">
       {fallback && <p className="text-sm text-muted">Slides are shown in English until the Telugu version is reviewed.</p>}
-      <SlideCanvas elements={s.elements} lang={lang} demo={demo} />
+      <SlideReading s={s} lang={lang} />
+      <SlideCanvas elements={s.elements} lang={lang} demo={demo} family={s.family} page={`${i + 1} / ${items.length}`} className="max-sm:hidden shadow-[0_1px_2px_rgb(19_33_60/0.05),0_12px_32px_-16px_rgb(19_33_60/0.18)]" />
+      <div className="flex h-1.5 gap-1" aria-hidden="true">{items.map((x, k) => <button key={x.id} tabIndex={-1} onClick={() => go(k + 1)} title={x.title}
+        className={`h-full flex-1 rounded-full ${k < i ? "bg-teal/50" : k === i ? "bg-teal" : "bg-line hover:bg-muted/40"}`} />)}</div>
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" onClick={() => go(i)} disabled={i === 0} aria-label="Previous slide">←</Button>
         <span className="text-sm tabular-nums" aria-live="polite">Slide {i + 1} of {items.length}</span>
@@ -82,7 +105,7 @@ export function SlidesPlayer({ items, lang, fallback, demo, pos, onPos }: { item
         <span className="mx-2 h-5 w-px bg-line" />
         <SpeechBar key={s.id} text={s.tts} lang={lang} />
       </div>
-      <details className="rounded-xl border border-line bg-white p-3" open><summary className="cursor-pointer text-sm font-semibold">Notes</summary><p className="mt-1 text-sm">{s.notes}</p></details>
+      <details className="rounded-2xl border border-line bg-surface px-5 py-4" open><summary className="cursor-pointer font-semibold">What the teacher would say</summary><p className="mt-2 font-book text-[16px] leading-relaxed">{s.notes}</p></details>
     </div>
   );
 }
@@ -246,26 +269,40 @@ export function Trace({ content, pos, onPos }: Props<TraceT>) {
 
 /* ------------------------------------------------------------------ mind map */
 type MindT = { title: string; center: string; branches: { label: string; children: string[] }[] };
-const TONES = ["border-teal bg-teal-soft", "border-lavender-strong bg-lavender", "border-st-developing bg-st-developing/10", "border-st-verified bg-st-verified/10",
-  "border-ink bg-canvas", "border-teal-strong bg-white"];
-/** A left-to-right tree: the idea, then one row per branch with its points. Nothing is cut or overlapped at any width. */
-export function MindMap({ content }: { content: MindT }) {
+const BRANCH: [RegExp, typeof Lightbulb, string][] = [
+  [/what it is$|^idea|definition/i, Lightbulb, "bg-teal-soft text-teal-strong"], [/used for|why|value/i, Briefcase, "bg-lavender text-lavender-strong"],
+  [/how/i, Workflow, "bg-[#e6eefc] text-[#1d4ed8]"], [/example/i, ListChecks, "bg-[#e7f5ea] text-[#15803d]"],
+  [/avoid|mistake|watch/i, TriangleAlert, "bg-[#fff1cc] text-[#a15c07]"],
+];
+const branchLook = (label: string, k: number) => BRANCH.find(([r]) => r.test(label)) ?? [CircleDot, CircleDot, ["bg-teal-soft text-teal-strong", "bg-lavender text-lavender-strong", "bg-canvas text-ink"][k % 3]] as const;
+
+function Branch({ b, k, side }: { b: MindT["branches"][number]; k: number; side: "left" | "right" | "stack" }) {
+  const [, Icon, tone] = branchLook(b.label, k);
+  const link = side === "left" ? "md:after:left-full" : side === "right" ? "md:after:right-full" : "";
   return (
-    <figure className="rounded-2xl border border-line bg-white p-4 sm:p-6"
+    <li className={`relative rounded-2xl border border-line bg-surface p-4 shadow-[0_1px_2px_rgb(19_33_60/0.05)] ${side !== "stack" ? `md:after:absolute md:after:top-1/2 md:after:h-0.5 md:after:w-6 md:after:bg-teal/40 ${link}` : ""}`}>
+      <p className="flex items-center gap-2.5 font-bold"><span className={`grid size-8 shrink-0 place-items-center rounded-full ${tone}`}><Icon aria-hidden="true" size={17} /></span><M t={b.label} /></p>
+      {b.children.length > 0 && <ul className="mt-2.5 space-y-1.5 text-[15px] leading-snug">{b.children.map((c) => <li key={c} className="flex gap-2"><span aria-hidden="true" className="mt-[0.55em] size-1.5 shrink-0 rounded-full bg-teal/60" /><span><M t={c} /></span></li>)}</ul>}
+    </li>
+  );
+}
+
+/** The topic in the middle, its branches on both sides (stacked on phones). Each branch has an icon so it reads at a glance. */
+export function MindMap({ content }: { content: MindT }) {
+  const size = (b: MindT["branches"][number]) => b.label.length + 40 + b.children.join("").length; // ~ height of the card
+  const left: MindT["branches"] = [], right: MindT["branches"] = [];
+  for (const b of content.branches) (left.reduce((n, x) => n + size(x), 0) <= right.reduce((n, x) => n + size(x), 0) ? left : right).push(b);
+  const idx = (b: MindT["branches"][number]) => content.branches.indexOf(b);
+  return (
+    <figure className="rounded-[20px] border border-line bg-canvas p-4 sm:p-6"
       aria-label={`Mind map of ${content.center}: ${content.branches.map((b) => `${b.label} (${b.children.join(", ")})`).join("; ")}`}>
-      <div className="grid items-center gap-4 md:grid-cols-[minmax(9rem,14rem)_1fr]">
-        <p className="rounded-2xl bg-ink px-5 py-4 text-center text-lg font-semibold leading-snug text-white"><M t={content.center} /></p>
-        <ul className="space-y-3 border-l-[3px] border-teal/50 pl-5 md:pl-6">
-          {content.branches.map((b, k) => (
-            <li key={b.label} className="relative">
-              <span aria-hidden="true" className="absolute -left-5 top-5 h-[3px] w-5 bg-teal/50 md:-left-6 md:w-6" />
-              <div className={`rounded-xl border-l-4 p-3 ${TONES[k % TONES.length]}`}>
-                <p className="font-semibold"><M t={b.label} /></p>
-                {b.children.length > 0 && <ul className="mt-1.5 space-y-1 text-sm">{b.children.map((c) => <li key={c} className="flex gap-2"><span aria-hidden="true" className="text-muted">•</span><M t={c} /></li>)}</ul>}
-              </div>
-            </li>
-          ))}
-        </ul>
+      <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_11rem_minmax(0,1fr)] md:items-center md:gap-0">
+        <div className="relative z-10 order-first md:order-none md:col-start-2 md:row-start-1 md:before:absolute md:before:right-full md:before:top-1/2 md:before:h-0.5 md:before:w-6 md:before:bg-teal/40 md:after:absolute md:after:left-full md:after:top-1/2 md:after:h-0.5 md:after:w-6 md:after:bg-teal/40">
+          <p className="rounded-2xl bg-ink px-4 py-5 text-center text-[17px] font-bold leading-snug text-white shadow-lg"><M t={content.center} /></p>
+        </div>
+        <ul className="space-y-4 md:hidden">{content.branches.map((b, k) => <Branch key={b.label} b={b} k={k} side="stack" />)}</ul>
+        <ul className="hidden space-y-4 md:block md:col-start-1 md:row-start-1 md:border-r-2 md:border-teal/40 md:py-2 md:pr-6 md:[margin-right:1.5rem]">{left.map((b) => <Branch key={b.label} b={b} k={idx(b)} side="left" />)}</ul>
+        <ul className="hidden space-y-4 md:block md:col-start-3 md:row-start-1 md:border-l-2 md:border-teal/40 md:py-2 md:pl-6 md:[margin-left:1.5rem]">{right.map((b) => <Branch key={b.label} b={b} k={idx(b)} side="right" />)}</ul>
       </div>
     </figure>
   );

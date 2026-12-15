@@ -1,5 +1,6 @@
 "use client";
-import { forwardRef, useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
+import Link from "next/link";
+import { forwardRef, useEffect, useRef, type ButtonHTMLAttributes, type ReactNode, type ComponentType } from "react";
 import type { ApiErr } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 
@@ -26,7 +27,7 @@ export function Card({ children, className = "", as: As = "section", ...rest }: 
 }
 
 export function Eyebrow({ children }: { children: ReactNode }) {
-  return <p className="text-xs font-semibold uppercase tracking-[0.12em] text-teal">{children}</p>;
+  return <p className="text-sm font-semibold text-teal">{children}</p>;
 }
 
 export function Badge({ children, tone = "neutral" }: { children: ReactNode; tone?: "neutral" | "teal" | "lavender" | "warn" | "demo" }) {
@@ -82,20 +83,44 @@ export function Loading({ label = "Loading" }: { label?: string }) {
   );
 }
 
+/** Plain words for the errors people actually meet; the server's own message stays available under "Details". */
+function friendly(e?: ApiErr): { title: string; body: string; home?: boolean } {
+  if (!e) return { title: "Something went wrong", body: "Please try again." };
+  if (e.code === "network") return { title: "No connection", body: "We cannot reach the server. Check your internet and try again." };
+  if (e.status === 401) return { title: "Please sign in again", body: "Your session has ended." };
+  if (e.status === 403) return { title: "Not available to you", body: "Your account does not have access to this page.", home: true };
+  if (e.status === 404) {
+    const what = e.message.replace(/ not found$/, "");
+    const thing = { offering: "course", concept: "topic", resource: "page" }[what] ?? what;
+    return { title: `This ${thing} isn't in your list`, body: `It may belong to another class, or the link is old. Go back to Home to see your courses.`, home: true };
+  }
+  if (e.code === "no_release") return { title: "Not published yet", body: "Your teachers have not published this course yet. It will appear when they do.", home: true };
+  if (e.status >= 500) return { title: "Something went wrong on our side", body: "Please try again in a moment." };
+  return { title: e.message, body: "" };
+}
+
 export function ErrorState({ error, onRetry }: { error?: ApiErr; onRetry?: () => void }) {
   const t = useT();
+  const f = friendly(error);
   return (
-    <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-st-support">
-      <p className="font-semibold">{error?.message ?? "Something went wrong"}</p>
-      {error?.requestId && <p className="mt-1 text-xs opacity-80">Reference: {error.requestId}</p>}
-      {onRetry && <Button size="sm" className="mt-3" onClick={onRetry}>{t("Try again")}</Button>}
+    <div role="alert" className="rounded-2xl border border-line bg-surface p-5">
+      <p className="font-bold text-ink">{f.title}</p>
+      {f.body && <p className="mt-1 text-muted">{f.body}</p>}
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        {f.home && <Link href="/" className="inline-flex min-h-10 items-center rounded-full bg-ink px-4 text-sm font-semibold text-white">Go to Home</Link>}
+        {onRetry && error?.status !== 404 && error?.status !== 403 && <Button size="sm" className="rounded-full" onClick={onRetry}>{t("Try again")}</Button>}
+      </div>
+      {error?.requestId && (
+        <details className="mt-3 text-xs text-muted"><summary className="cursor-pointer">Details</summary>
+          <p className="mt-1">{error.message} · Reference {error.requestId}</p></details>)}
     </div>
   );
 }
 
-export function Empty({ title, children }: { title: string; children?: ReactNode }) {
+export function Empty({ title, children, icon: I }: { title: string; children?: ReactNode; icon?: ComponentType<{ size?: number; "aria-hidden"?: boolean | "true" }> }) {
   return (
-    <div className="rounded-xl border border-dashed border-line p-6 text-center text-muted">
+    <div className="rounded-3xl border border-dashed border-line bg-surface/60 p-8 text-center text-muted">
+      {I && <span className="mx-auto mb-3 grid size-12 place-items-center rounded-full bg-teal-soft text-teal"><I aria-hidden="true" size={22} /></span>}
       <p className="font-semibold text-ink">{title}</p>
       {children && <div className="mt-1 text-sm">{children}</div>}
     </div>
@@ -112,6 +137,8 @@ export function Field({ label, hint, children, id }: { label: string; hint?: Rea
   );
 }
 
+/** inputCls without its full width, for inline controls that set their own (w-full would win over a later w-auto). */
+export const inlineInputCls = "rounded-xl border border-line bg-white px-3 py-2.5 text-ink placeholder:text-muted/70 focus:border-teal";
 export const inputCls = "w-full rounded-xl border border-line bg-white px-3 py-2.5 text-ink placeholder:text-muted/70 focus:border-teal";
 
 /** Native dialog: Escape closes, focus returns to the opener. */
@@ -145,12 +172,13 @@ export function Dialog({ open, onClose, title, children, wide, sub }: { open: bo
   );
 }
 
-export function PageHeader({ eyebrow, title, children }: { eyebrow?: string; title: string; children?: ReactNode }) {
+export function PageHeader({ eyebrow, title, lead, children }: { eyebrow?: string; title: string; lead?: ReactNode; children?: ReactNode }) {
   return (
     <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
       <div>
-        {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
+        {eyebrow && eyebrow !== title && <Eyebrow>{eyebrow}</Eyebrow>}
         <h1 className="mt-1 text-2xl font-bold tracking-tight md:text-3xl">{title}</h1>
+        {lead && <p className="mt-1.5 max-w-2xl text-muted">{lead}</p>}
       </div>
       {children}
     </header>

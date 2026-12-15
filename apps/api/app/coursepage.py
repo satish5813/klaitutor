@@ -289,10 +289,23 @@ def _week(s: dict) -> int | None:
     return int(m[1]) if m else None
 
 
+def clause(t: str, n: int) -> str:
+    """Shorten to whole clauses (cut at the last ; : or , before n) so a mind-map point never ends mid-phrase."""
+    t = t.rstrip("…").strip()
+    if len(t) <= n:
+        return t
+    head = t[:n]
+    for sep in ("; ", ": ", " (", ", "):
+        k = head.rfind(sep)
+        if k >= 35:
+            return head[:k].rstrip(" ,;:")
+    return head.rsplit(" ", 1)[0] + "…"
+
+
 def _first(s: str, n: int = 220) -> str:
     m = re.match(r"(.{20,}?[.!?])(\s|$)", s)
     t = m[1] if m else s
-    return t if len(t) <= n else t[: n - 1].rsplit(" ", 1)[0] + "…"
+    return clause(t, n)
 
 
 def _fits(sl: dict) -> bool:

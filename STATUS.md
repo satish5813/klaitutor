@@ -894,7 +894,7 @@ adapter stays in place, unused unless configured.
 - Review PDFs now end with "Planned next": faculty videos per topic, 10+ questions per topic, Telugu material.
 
 ## Pending (2026-12-15)
-- **Questions per topic**: done for the 38 course topics in Demo release 9 (below); the 24 prerequisite topics still have none, and faculty should check the flagged questions.
+- **Questions per topic**: done for all 62 topics (Demo releases 9 and 11, below); faculty should check the flagged questions.
 - **Outcomes step tick**: waits for the official PO/PSO list with a cited source (demo release uses a labelled provisional draft).
 - Telugu material (needs a reviewer); attainment formula confirmation; institutional proctoring API, SSO, deployment/HTTPS, email/SMS reminders, provider invoice matching.
 - Work since commit acd8878 is not committed.
@@ -938,3 +938,94 @@ adapter stays in place, unused unless configured.
   so a miss there names no earlier topic.
 - Effect on the demo class: Hard passed rose from 0% to 36% of topic practices; most topics now show a real weak/developing/strong spread.
 - Results: API 209 passed, ruff/tsc/eslint/vitest clean, Playwright 9 passed (desktop).
+
+## Questions for the 24 prerequisite topics, Demo release 11 (2026-12-15)
+- 240 more multiple-choice questions (96 Easy, 72 Medium, 72 Hard), 10 per earlier-course topic (Python for Business, Statistics and Probability,
+  Data Engineering), written without paid AI from each refresher's notes. Code, SQL and numeric answers were checked by running them (Python/pandas, SQLite).
+  All pass the same validators; no repeated question text across the 503 new questions.
+- Standard textbook facts beyond the short refresher notes are used where the topic needs them (e.g. bootstrap percentile interval, chart-reading order,
+  RANK vs DENSE_RANK, EXPLAIN plans, DPDP minimum data); faculty should check these. These topics have no earlier prerequisites, so a miss names none.
+- Every one of the 62 topics now has at least 10 approved questions (course topics 10–12, prerequisite topics 10).
+- Release history: Demo release 10 was published by mistake with no new questions (the loader only read files starting with "W"); it is identical to
+  release 9 and frozen. The loader now reads every file and stops if it finds no questions. Release 11 carries the 240 questions.
+- Results: API 209 passed, ruff/tsc/eslint/vitest clean, Playwright 9 passed (desktop).
+
+## Student flow redesign, part 1 (2026-12-15)
+- Look: cool paper background, Hanken Grotesk type (body 15–16px, nothing under 13px), lucide icons, one bold element per screen (the dark Continue card
+  with a highlighter-yellow accent). An Easy · Medium · Hard "ladder" mark shows each topic's latest practice everywhere a topic is listed.
+- Navigation: five places with icons (Home, Practice, Coursework, Ask Teacher, Progress); Revise is reached from Home and Progress.
+- Home (`/learn`, new `GET /me/home`): Continue where you left off (the later of last material opened and last practice), Up next, revision due,
+  progress across all topics, and the course week by week with each topic's ladder. Learner words are encouraging: "Practise again", "Medium done", "Hard done".
+- Lesson page: Notes · Slides · Videos · Practise as tabs; the other ways to learn under "More ways to learn"; depth as Simpler / Standard / Deeper;
+  "I didn't understand" and the topic exam as clear buttons (a bottom bar on phones that no longer covers the text).
+- Practice: topic cards by CO with the ladder, "Read first" links and Notes / Practise / Exam, instead of a five-column table.
+- Errors: plain words with a way out ("This course isn't in your list" → Go to Home); the technical reference sits under Details.
+- Not yet redesigned: syllabus by CO, course map, progress, revise, Ask Teacher, coursework and the exam pages (they use the new header, colours and type).
+- Tests: `tests/test_43_home.py` (2). Results: API 211 passed, ruff/tsc/eslint/vitest clean, Playwright 9 passed (desktop, with accessibility checks).
+
+## Notes as a book, mind map and slides (2026-12-15)
+- Notes open as a book: pages are measured from the real content, two facing pages on wide screens and one on phones, turned with
+  a 3D page turn (arrow keys, swipe, Previous/Next; reduced motion turns instantly). Text is justified with hyphenation in a book
+  face (Literata). Running head, page numbers, Contents menu with the learner's pins. "Scroll" view keeps the long page.
+- Book layout per section: numbered heading, the idea in one line, "Think of it like this", figures, book-style tables, code listings
+  with their steps and verified result, "In practice" (situation → how it helps → decision), "Questions to ask", "Watch out".
+- Examples: one Easy and one Hard solved question from the topic's own question bank, answer hidden until the learner opens it.
+  Fixed rule (`gaps.worked_examples`): last by id, and only when enough stay for practice (4 Easy / 3 Hard MCQs). These two are
+  left out of practice, checks, the topic exam, tests and revision (`gaps.example_ids`).
+- Pin any part (highlighted like a marker) and mark any part "I don't get this". A marked part offers "Explain it another way":
+  other approved explanations from the same section (analogy, worked numbers, a solved question, the case), shown right there.
+  No AI call and no cost. Marks are saved as positions (`pins`, `unclear`), never resume a format, and the staff performance
+  report shows how many learners marked parts unclear and the most-marked parts (no names).
+- Mind map: topic in the middle, branches on both sides with icons (balanced by size), stacked on phones; older stored points cut
+  with "…" are shown up to their last whole clause (`coursepage.clause`, also used for new builds).
+- Slides: highlighter titles, an icon and label per slide kind, slide number, a faint kind icon in empty space, a progress strip,
+  "What the teacher would say" in the book face; on phones a readable card instead of a 9px 16:9 slide.
+- Ask Teacher opens with the quoted part when reached from a marked part.
+- Tests: `tests/test_44_worked_examples.py` (2) and a browser journey (book turn, mark unclear, another way, unmark).
+  Results: API 213 passed, ruff/tsc/eslint/vitest clean, Playwright 10 passed (desktop, with accessibility checks).
+
+## Student flow redesign, part 2 (2026-12-15)
+- Progress: week-by-week grid of every topic with its Easy · Medium · Hard ladder (topics to practise again highlighted), the same
+  progress card as Home, "Suggested next" card, revision and practise-again lists; the evidence table, learning gain and decision
+  reasons moved into one "Detailed record" section (closed by default, nothing removed). Fixed sideways scrolling on phones.
+- Revise: spacing drawn as a line of growing gaps (1, 3, 7 … days); empty state says what will appear and when.
+- Ask Teacher: one-line explanation in the header, topic chip, larger question box, chat-style bubbles, status dots on past questions.
+- Coursework: Assignments, Labs and Viva share one "Coursework" header and tab strip; empty states explain what appears there.
+- Course map: opens zoomed on the chosen topic at a readable size (was the whole course at unreadable size); "Fit view" is now
+  "Back to this topic".
+- Topic exam: levels drawn as climbing steps with a state icon (passed, stopped, waiting, not reached).
+- Shared: `Empty` takes an icon, `PageHeader` takes a one-line lead; home progress card moved to `components/course-progress.tsx`.
+- Not changed: the controlled-test page (`/exam/[id]`, proctored) and Syllabus by CO.
+- Results: API 213 passed, ruff/tsc/eslint/vitest clean, Playwright 10 passed (desktop, with accessibility checks).
+
+## Staff flow redesign, part 1 (2026-12-15)
+- Staff shell: light sidebar with an icon per section, the section's own pages as an indented list, the signed-in name,
+  "Student view" and Sign out at the foot; sticky on wide screens, a scrolling strip on phones.
+- Staff home: "Waiting for you" tiles (learner questions, written answers to mark, coursework to grade, test sessions to
+  review) for the newest class, highlighted when not zero and each opening its queue; then courses and the students card.
+- Students card and the student-performance charts use the learner's own progress colours (yellow → light teal → teal);
+  every segment keeps its count, the legend and "Show as table", so colour is never the only cue.
+- Grading: a real empty state; the queue and the chosen submission side by side. Teaching pages share one eyebrow and a
+  one-line lead; session-review empty texts say what will appear.
+- Not changed: course building pages (redesigned earlier), outcome attainment tables, settings, people & classes.
+- Results: API 213 passed, ruff/tsc/eslint/vitest clean, Playwright 10 passed (desktop, with accessibility checks).
+
+## Institution branding and motion; staff flow part 2 (2026-12-15)
+- Branding is installable, not built in: put the institution's files in `apps/web/public/brand/` (logo.png, seal.png, kl.png,
+  icon.png; git-ignored) and set `NEXT_PUBLIC_BRAND` in `apps/web/.env.local` (git-ignored). Without them the plain "S" mark
+  shows, so the repository stays free of any institution's marks. This installation uses its own institution logo, installed locally.
+- With a brand: seal + letters + product name in the student header and staff sidebar, a thin band of red facets (from the logo's
+  letters) on top, red active tab/nav marks, tab title and icon; sign-in page with a red faceted panel and the full logo.
+  Brand red is for identity only; teal stays the learning colour (levels passed), yellow stays "practise again".
+- Motion: controls ease colour, shadow and press; each page's main area rises in once (fixed bars are outside it so they never
+  jump); dialogs and opened sections ease in. All of it is off with reduced motion.
+- Outcome attainment: one card per CO with attainment against a target line, or evidence coverage when not reportable; the
+  full table and per-learner working sit in one opened section; non-reportable POs are one line with reasons on demand.
+- People & roles: filters on one row (fixed `w-auto` losing to `w-full`, new `inlineInputCls`); people who cannot sign in are
+  hidden unless asked. Costs: inline controls fixed the same way. ERP sync: last 8 runs, older on demand, only non-zero counts.
+- Results: API 213 passed, ruff/tsc/eslint/vitest clean, Playwright 10 passed (desktop, with accessibility checks).
+- Product name is set per installation with `NEXT_PUBLIC_PRODUCT` (here "AI Tutor"; default "Study space"): sign-in title with
+  "Artificial intelligence tutoring for your courses", the student header, and the browser tab ("AI Tutor · <institution>").
+- Theme change (user request): red was too strong, so the brand colour is now deep navy (`--color-brand` #1e3a66, panels
+  #13213c with soft blue/teal light); red appears only inside the logo. Sign-in is one centred card (brand side + form) that
+  fits without scrolling at 1440×900, 1152×648 (zoomed laptop) and phone; the brand side hides on phones.

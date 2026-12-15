@@ -1,11 +1,16 @@
 @import "tailwindcss";
 
 @theme {
-  --color-canvas: #fbf8f1;
+  --color-canvas: #f4f6f5;
   --color-surface: #ffffff;
-  --color-line: #e7e1d3;
-  --color-ink: #14213d;
-  --color-muted: #55607a;
+  --color-line: #e1e6e4;
+  --color-ink: #13213c;
+  --color-muted: #566173;
+  --color-marker: #ffe08a;
+  --color-marker-strong: #f5c542;
+  --color-brand: #1e3a66;
+  --color-brand-strong: #13213c;
+  --color-brand-soft: #e9eef7;
   --color-teal: #0f766e;
   --color-teal-strong: #115e59;
   --color-teal-soft: #e3f3ef;
@@ -17,14 +22,16 @@
   --color-st-support: #b91c1c;
   --color-st-verified: #15803d;
   --color-st-revision: #7e22ce;
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans",
+  --font-sans: var(--font-hanken), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans",
     "Noto Sans Telugu", "Nirmala UI", "Gautami", "Vani", sans-serif;
+  --font-book: var(--font-literata), Georgia, "Noto Serif", "Noto Sans Telugu", "Nirmala UI", serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --radius-card: 16px;
 }
 
 html { background: var(--color-canvas); color: var(--color-ink); }
-body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; line-height: 1.55; }
+body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; line-height: 1.55; font-feature-settings: "tnum" 0; }
+.tabular { font-variant-numeric: tabular-nums; }
 :lang(te) { line-height: 1.8; }
 :focus-visible { outline: 3px solid var(--color-lavender-strong); outline-offset: 2px; border-radius: 6px; }
 .skip-link { position: absolute; left: -9999px; }
@@ -44,3 +51,23 @@ dialog::backdrop { background: rgb(20 33 61 / 0.45); }
   body.printing-deck .print-deck { display: block; }
   .print-deck .slide-canvas { width: 13.333in; break-after: page; border: 0; border-radius: 0; }
 }
+
+/* Notes book: a page turns around the spine. */
+@keyframes turn-next { from { transform: rotateY(0deg); } to { transform: rotateY(-180deg); } }
+@keyframes turn-prev { from { transform: rotateY(0deg); } to { transform: rotateY(180deg); } }
+@keyframes turn-in { from { transform: rotateY(-180deg); } to { transform: rotateY(0deg); } }
+.leaf { z-index: 5; transform-style: preserve-3d; animation-duration: 720ms; animation-timing-function: cubic-bezier(.45,.05,.25,1); animation-fill-mode: forwards; }
+.leaf-face { position: absolute; inset: 0; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; box-shadow: 0 0 28px rgb(19 33 60 / .16); }
+.leaf-back { transform: rotateY(180deg); }
+
+/* Motion: every control eases its colour and lift; each page's main area arrives with one short rise (fixed bars sit outside it). Reduced motion turns all of it off (above). */
+a, button, summary, select, input, textarea, [role="tab"] {
+  transition: color .16s ease, background-color .16s ease, border-color .16s ease, box-shadow .2s ease, transform .16s ease, opacity .16s ease;
+}
+button:not(:disabled):active, a[class*="rounded"]:active { transform: scale(.98); }
+@keyframes page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+main#main { animation: page-in .28s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes sheet-in { from { opacity: 0; transform: translateY(10px) scale(.99); } to { opacity: 1; transform: none; } }
+dialog[open] { animation: sheet-in .22s cubic-bezier(.2,.7,.2,1) both; }
+details > summary ~ * { animation: page-in .2s ease both; }
+html { scroll-behavior: smooth; }

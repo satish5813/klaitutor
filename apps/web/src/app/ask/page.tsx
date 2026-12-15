@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useContext, useEffect, useState } from "react";
+import { MessagesSquare, Send } from "lucide-react";
 import { StudentShell } from "@/components/shell";
 import { Badge, Button, Card, Empty, ErrorState, inputCls, Loading, PageHeader } from "@/components/ui";
 import { ApiErr, call } from "@/lib/api";
@@ -51,7 +52,7 @@ function Thread({ o, d, onChange, paused }: { o: string; d: Doubt; onChange: (d:
     <Card aria-label="Conversation">
       <ol className="space-y-3">
         {d.messages.map((m, i) => (
-          <li key={i} className={m.role === "learner" ? "ml-auto max-w-[85%] rounded-2xl bg-teal/10 p-3" : "max-w-[95%] rounded-2xl border border-line bg-white p-3"}>
+          <li key={i} className={m.role === "learner" ? "ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-ink p-3 text-white [&_p]:text-white/90" : "max-w-[95%] rounded-2xl rounded-bl-md border border-line bg-white p-3"}>
             {m.role !== "learner" && m.source && <Badge tone={SOURCE[m.source]?.[1] ?? "neutral"}>{SOURCE[m.source]?.[0] ?? m.source}</Badge>}
             <p className="mt-1 whitespace-pre-line text-sm">{m.text}</p>
             {m.note && <p className="mt-1 text-xs text-muted">{m.note}</p>}
@@ -81,12 +82,12 @@ function Thread({ o, d, onChange, paused }: { o: string; d: Doubt; onChange: (d:
   );
 }
 
-function Ask({ o, node }: { o: string; node: string | null }) {
+function Ask({ o, node, quote }: { o: string; node: string | null; quote?: string | null }) {
   const t = useT();
   const { locale } = useContext(LocaleCtx);
   const map = useQuery(`map:${o}`, () => call<MapData>("GET", `/api/v1/offerings/${o}/my-map`));
   const mine = useQuery(`doubts:${o}`, () => call<Doubt[]>("GET", `/api/v1/doubts?offering_id=${o}`));
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(quote ? `About this part of the notes: “${quote.slice(0, 160)}”\n\n` : "");
   const [lang, setLang] = useState<string>(locale);
   const [debounced, setDebounced] = useState("");
   const [cur, setCur] = useState<Doubt>();
@@ -113,9 +114,9 @@ function Ask({ o, node }: { o: string; node: string | null }) {
       <div className="space-y-4">
         <Card>
           <form onSubmit={(e) => { e.preventDefault(); if (q.trim().length >= 3) submit(); }}>
-            <p className="text-sm text-muted">About: <b className="text-ink">{name(node)}</b>{node && <> · <Link className="text-teal underline" href={`/study/${o}/lesson/${node}?format=lesson`}>back to the lesson</Link></>}</p>
-            <label htmlFor="q" className="mt-2 block font-semibold">{t("Your question")}</label>
-            <textarea id="q" className={`${inputCls} mt-1 min-h-24`} maxLength={1000} value={q} onChange={(e) => setQ(e.target.value)}
+            <p className="flex flex-wrap items-center gap-2 text-sm text-muted">About <span className="rounded-full bg-teal-soft px-3 py-1 font-semibold text-teal-strong">{name(node)}</span>{node && <Link className="font-semibold text-teal-strong hover:underline" href={`/study/${o}/lesson/${node}?format=lesson`}>Back to the notes</Link>}</p>
+            <label htmlFor="q" className="mt-4 block text-lg font-bold">{t("Your question")}</label>
+            <textarea id="q" className={`${inputCls} mt-2 min-h-32 text-[16px]`} maxLength={1000} value={q} onChange={(e) => setQ(e.target.value)}
               placeholder="For example: why does COUNT(*) give 1 for a customer with no orders?" />
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
               <label className="text-sm">Answer in{" "}
@@ -123,9 +124,8 @@ function Ask({ o, node }: { o: string; node: string | null }) {
                   <option value="en">English</option><option value="te">తెలుగు (Telugu)</option>
                 </select>
               </label>
-              <Button variant="primary" disabled={busy || q.trim().length < 3} aria-busy={busy}>{busy ? "Looking…" : "Ask"}</Button>
+              <Button variant="primary" className="rounded-full px-6" disabled={busy || q.trim().length < 3} aria-busy={busy}><Send aria-hidden="true" size={16} />{busy ? "Looking…" : "Ask"}</Button>
             </div>
-            <p className="mt-2 text-xs text-muted">Answers come from checked answers and your approved course material first. If nothing covers it, your teacher gets the question.</p>
           </form>
           {err && <ErrorState error={err} />}
         </Card>
@@ -142,12 +142,12 @@ function Ask({ o, node }: { o: string; node: string | null }) {
         )}
       </div>
       <Card aria-label="My questions">
-        <h2 className="font-bold">My questions</h2>
-        {mine.loading ? <Loading /> : !mine.data?.length ? <p className="mt-1 text-sm text-muted">None yet.</p> : (
+        <h2 className="flex items-center gap-2 font-bold"><MessagesSquare aria-hidden="true" size={18} className="text-teal" />My questions</h2>
+        {mine.loading ? <Loading /> : !mine.data?.length ? <p className="mt-1 text-sm text-muted">Questions you ask appear here with their answers.</p> : (
           <ul className="mt-2 space-y-1">{mine.data.map((d) => (
             <li key={d.id}><button className="w-full rounded-lg p-2 text-left text-sm hover:bg-canvas" aria-current={cur?.id === d.id} onClick={() => setCur(d)}>
               <span className="line-clamp-2">{d.messages[0]?.text}</span>
-              <span className="text-xs text-muted">{name(d.node_id)} · {d.status === "awaiting_faculty" ? "with your teacher" : "answered"}</span>
+              <span className="mt-0.5 flex items-center gap-1.5 text-xs text-muted"><span aria-hidden="true" className={`size-2 rounded-full ${d.status === "awaiting_faculty" ? "bg-marker-strong" : "bg-teal"}`} />{name(d.node_id)} · {d.status === "awaiting_faculty" ? "with your teacher" : "answered"}</span>
             </button></li>))}</ul>
         )}
       </Card>
@@ -163,12 +163,12 @@ function Inner() {
   const o = sp.get("offering") ?? enr.data?.[0]?.offering_id;
   return (
     <StudentShell>
-      <PageHeader eyebrow={t("Ask Teacher")} title={t("Ask Teacher")}>
+      <PageHeader title={t("Ask Teacher")} lead="Answers come first from checked answers and your course notes. If they don't cover it, your teacher gets the question.">
         {(enr.data?.length ?? 0) > 1 && <select aria-label="Course" className="rounded-lg border border-line bg-white px-2 py-1" value={o}
           onChange={(e) => router.replace(`/ask?offering=${e.target.value}`)}>{enr.data!.map((x) => <option key={x.offering_id} value={x.offering_id}>{x.course_code} · {x.course_title}</option>)}</select>}
       </PageHeader>
       {enr.loading ? <Loading /> : enr.error ? <ErrorState error={enr.error} onRetry={enr.reload} /> : !o ? <Empty title="No courses yet">You can ask questions once you are enrolled.</Empty>
-        : <Ask key={`${o}:${sp.get("node")}`} o={o} node={sp.get("node")} />}
+        : <Ask key={`${o}:${sp.get("node")}`} o={o} node={sp.get("node")} quote={sp.get("quote")} />}
     </StudentShell>
   );
 }

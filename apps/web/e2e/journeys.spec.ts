@@ -62,6 +62,31 @@ test("learner: sign in, map, lesson, practice and revise", async ({ page }) => {
   }
 });
 
+test("learner: notes as a book, mark a part unclear, another way from the material", async ({ page }) => {
+  await login(page, "learner1@demo.example.org");
+  const enr = await (await page.request.get("/api/v1/me/enrollments")).json();
+  const o = enr[0].offering_id ?? enr[0].offering?.id ?? enr[0].id;
+  await page.goto(`/study/${o}/lesson/W3.1?format=lesson`);
+  await page.getByRole("button", { name: "Book" }).click();
+  await expect(page.getByText(/^Pages? 1/)).toBeVisible();
+  const left = page.getByRole("button", { name: "Remove the unclear mark" }).locator("visible=true"); // a mark left by an earlier run
+  while (await left.count()) { await left.first().click(); await page.waitForTimeout(300); }
+  await a11y(page);
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByText(/^Pages? (2|3)/)).toBeVisible();
+  await page.getByRole("button", { name: "Previous" }).click();
+  await expect(page.getByText(/^Pages? 1/)).toBeVisible();
+  const part = page.locator('[id^="p-"]').first();
+  await part.hover();
+  await part.getByRole("button", { name: "I don't get this part" }).click();
+  await page.getByRole("button", { name: /Explain it another way|Find another way/ }).first().click();
+  await expect(page.getByText("Another way to see it").locator("visible=true").or(page.getByRole("dialog"))).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.locator('[id^="p-"]').filter({ has: page.getByRole("button", { name: "Remove the unclear mark" }) }).first()
+    .getByRole("button", { name: "Remove the unclear mark" }).click();
+  await expect(page.getByText("Marked as unclear").locator("visible=true")).toHaveCount(0);
+});
+
 test("staff: faculty desk, class evidence and attainment", async ({ page }) => {
   await login(page, "faculty@demo.example.org");
   await page.goto("/faculty");

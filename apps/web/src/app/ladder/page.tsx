@@ -1,4 +1,5 @@
 "use client";
+import { Check, Hourglass, Lock, type LucideIcon, Play, X } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
@@ -19,25 +20,29 @@ type Overview = { node: string; name: string; levels: Level[]; step: string; tar
 type Att = { id: string; status: string; mode: string; progress: { answered: number; max: number }; question: (QuestionView & { purpose: string; btl: number }) | null;
   proctoring: ExamProctoring | null };
 
-const MARK: Record<string, [string, string]> = {
-  passed: ["Passed", "border-teal bg-teal text-white"], failed: ["Stopped here", "border-st-support bg-white text-st-support"],
-  pending: ["Waiting for your teacher", "border-lavender-strong bg-lavender text-ink"], in_progress: ["Started", "border-line bg-white text-ink"],
-  not_reached: ["Not reached", "border-line bg-white text-muted"],
+const MARK: Record<string, [string, string, LucideIcon]> = {
+  passed: ["Passed", "border-teal bg-teal text-white", Check], failed: ["Stopped here", "border-st-support bg-white text-st-support", X],
+  pending: ["Waiting for your teacher", "border-lavender-strong bg-lavender text-ink", Hourglass], in_progress: ["Started", "border-ink bg-white text-ink", Play],
+  not_reached: ["Not reached", "border-line bg-white text-muted", Lock],
 };
 
+/** The levels drawn as steps that climb, so "level by level" reads at a glance. */
 function Ladder({ ov }: { ov: Overview }) {
   const last = new Map((ov.last?.levels ?? []).map((l) => [l.btl, l]));
+  const n = ov.levels.length;
   return (
-    <ol aria-label="Levels" className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
-      {ov.levels.map((l) => {
+    <ol aria-label="Levels" className="grid gap-2 sm:flex sm:items-end">
+      {ov.levels.map((l, i) => {
         const r = last.get(l.btl);
         const st = l.passed ? "passed" : r?.status ?? "not_reached";
-        const [label, cls] = MARK[st] ?? MARK.not_reached;
+        const [label, cls, I] = MARK[st] ?? MARK.not_reached;
         return (
-          <li key={l.btl} className={`rounded-xl border-2 p-3 ${cls}`}>
-            <p className="text-xs font-semibold opacity-80">Level {l.btl}</p>
-            <p className="font-bold">{l.name}</p>
-            <p className="mt-1 text-xs opacity-80">{l.questions} question{l.questions === 1 ? "" : "s"}{l.written ? `, ${l.written} written` : ""}</p>
+          <li key={l.btl} className={`rounded-2xl border-2 p-3 sm:flex-1 ${cls}`} style={{ ["--rise" as string]: `${(i + 1) * 4.5 / n}rem` }}>
+            <div className="sm:min-h-[var(--rise)]">
+              <p className="flex items-center justify-between text-sm font-semibold opacity-80">Level {l.btl}<I aria-hidden="true" size={16} /></p>
+              <p className="text-lg font-bold">{l.name}</p>
+            </div>
+            <p className="mt-1 text-sm opacity-80">{l.questions} question{l.questions === 1 ? "" : "s"}{l.written ? `, ${l.written} written` : ""}</p>
             <p className="mt-2 text-sm font-semibold">{label}{r?.total ? ` (${r.right} of ${r.total})` : ""}</p>
           </li>
         );
@@ -137,11 +142,11 @@ function Exam() {
   };
   return (
     <>
-      <PageHeader eyebrow="Topic exam, level by level" title={d.name} />
+      <PageHeader eyebrow="Topic exam, level by level" title={d.name} lead="Climb one level at a time. Each level needs two thirds right." />
       {err && <div className="mb-4"><ErrorState error={err} /></div>}
       <Ladder ov={d} />
-      <Card className="mt-4">
-        <h2 className="mb-2 font-bold">What to do now</h2>
+      <Card className="mt-6 rounded-3xl">
+        <h2 className="mb-2 text-lg font-bold">What to do now</h2>
         {d.in_progress ? <><p>You have an unfinished {d.in_progress.mode === "prereq" ? "prerequisite check" : "topic exam"}.</p>
           <Button className="mt-4" variant="primary" disabled={busy} onClick={() => begin(d.in_progress!.mode as "topic" | "prereq")}>Continue where I stopped</Button></> : step[d.step]}
       </Card>

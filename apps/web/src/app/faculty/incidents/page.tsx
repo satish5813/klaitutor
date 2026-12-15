@@ -49,7 +49,7 @@ export default function Page() {
   const q = useQuery(o ? `incidents:${o}` : null, () => call<Queue>("GET", `/api/v1/faculty/incidents?offering_id=${o}`));
   return (
     <AdminShell>
-      <PageHeader eyebrow="Faculty desk" title="Test session reviews">
+      <PageHeader eyebrow="Teaching" title="Test session reviews">
         {(offs.data?.length ?? 0) > 1 && <select aria-label="Offering" className="rounded-lg border border-line bg-white px-2 py-1" value={o} onChange={(e) => setPick(e.target.value)}>{offs.data!.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}</select>}
       </PageHeader>
       {offs.loading || q.loading ? <Loading /> : !o ? <Empty title="No offerings" /> : q.error ? <ErrorState error={q.error} /> : (
@@ -58,14 +58,14 @@ export default function Page() {
           {!!q.data!.access_requests.length && <Card aria-label="Requests"><h2 className="font-bold">Learners who need another arrangement</h2><ul className="mt-1 text-sm">{q.data!.access_requests.map((r, n) => (
             <li key={n}>{r.learner} · {r.test} · {ist(r.at)}</li>))}</ul></Card>}
           <Card aria-label="Sessions"><h2 className="font-bold">Proctored sessions</h2>
-            {!q.data!.attempts.length ? <p className="mt-1 text-sm text-muted">None yet.</p> : <ul className="mt-2 divide-y divide-line">{q.data!.attempts.map((a) => (
+            {!q.data!.attempts.length ? <p className="mt-1 text-sm text-muted">Controlled tests taken with camera or screen sharing appear here.</p> : <ul className="mt-2 divide-y divide-line">{q.data!.attempts.map((a) => (
               <li key={a.attempt_id} className="py-2"><button className="w-full text-left text-sm" aria-expanded={sel === a.attempt_id} onClick={() => setSel(sel === a.attempt_id ? undefined : a.attempt_id)}>
                 <span className="font-medium">{a.learner}</span> · {a.test} · {ist(a.started_at)} <Badge>{a.protected ? "camera service on" : a.proctor_status === "unavailable" ? "service unavailable" : a.proctor_status ?? a.mode}</Badge>
                 <span className="block text-xs text-muted">{Object.entries(a.events).filter(([k]) => LABEL[k]).map(([k, v]) => `${LABEL[k]} ×${v}`).join(" · ") || "no events"}</span></button>
                 {sel === a.attempt_id && <Events id={a.attempt_id} onOpened={q.reload} />}</li>))}</ul>}
           </Card>
           <Card aria-label="Reviews"><h2 className="font-bold">Reviews</h2>
-            {!q.data!.incidents.length ? <p className="mt-1 text-sm text-muted">No reviews.</p> : <ul className="mt-2 space-y-3">{q.data!.incidents.map((i) => (
+            {!q.data!.incidents.length ? <p className="mt-1 text-sm text-muted">Nothing to review. Session events you look into are listed here with your decision.</p> : <ul className="mt-2 space-y-3">{q.data!.incidents.map((i) => (
               <li key={i.id} className="rounded-lg border border-line p-3 text-sm">
                 <p><Badge tone={i.status === "follow_up" || i.status === "appealed" ? "warn" : "neutral"}>{STATUS[i.status]}</Badge> {i.summary}</p>
                 {i.decision_note && <p className="mt-1">Decision: {i.decision_note}</p>}

@@ -10,6 +10,16 @@ import { hasRole, useSession } from "@/lib/session";
 type Status = { status: { provider: string; available: boolean; label: string }; writes_to_erp: boolean;
   runs: { id: string; source: string; counts: Record<string, number>; conflicts: unknown[]; created_at: string }[] };
 
+function Run({ x }: { x: Status["runs"][number] }) {
+  const changed = Object.entries(x.counts).filter(([, v]) => v);
+  return (
+    <li className="flex flex-wrap justify-between gap-2 border-t border-line py-2">
+      <span><span className="tabular">{ist(x.created_at)}</span> · {x.source}</span>
+      <span className="text-muted">{changed.length ? changed.map(([k, v]) => `${v} ${k}`).join(" · ") : "no changes"}</span>
+    </li>
+  );
+}
+
 export default function Page() {
   const st = useQuery("erp", () => call<Status>("GET", "/api/v1/integrations/erp"));
   const { me } = useSession();
@@ -51,8 +61,9 @@ export default function Page() {
         {done && <p role="status" className="mt-2 text-sm">{done}</p>}
       </Card>
       {pv && <FeedPreview pv={pv} canApply={hasRole(me, "admin")} onApply={apply} idLabel="ERP record" />}
-      <Card aria-label="Sync history" className="mt-4"><h2 className="font-bold">Sync history</h2>{s.runs.length ? <ul className="mt-2 text-sm">{s.runs.map((x) => <li key={x.id} className="border-t border-line py-1">
-        {ist(x.created_at)} · {x.source} · {Object.entries(x.counts).map(([k, v]) => `${k} ${v}`).join(", ")}</li>)}</ul> : <p className="mt-1 text-sm text-muted">No syncs yet.</p>}</Card>
+      <Card aria-label="Sync history" className="mt-4"><h2 className="font-bold">Sync history</h2>{s.runs.length ? <><ul className="mt-2 text-sm">{s.runs.slice(0, 8).map((x) => <Run key={x.id} x={x} />)}</ul>
+        {s.runs.length > 8 && <details className="text-sm"><summary className="cursor-pointer py-2 font-semibold text-teal-strong">Show {s.runs.length - 8} older syncs</summary>
+          <ul>{s.runs.slice(8).map((x) => <Run key={x.id} x={x} />)}</ul></details>}</> : <p className="mt-1 text-sm text-muted">No syncs yet.</p>}</Card>
     </AdminShell>
   );
 }
