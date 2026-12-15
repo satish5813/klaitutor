@@ -1047,3 +1047,22 @@ adapter stays in place, unused unless configured.
   answers first. Assignments list in author order (module assignments first). Quiz results lead back to Quizzes.
 - Results: API 214 passed, ruff/tsc/eslint/vitest clean, Playwright 10 passed. Walked through as a learner: quizzes, module quiz
   with a quick submit (no answer lost), assignments, module viva typed answers; test rows removed afterwards.
+
+## Proctored module tests with prepare-then-retake (2026-12-15)
+- Policy `retake-v1` (`app/retake.py`, deterministic, self-check): per test, `settings.retake = {pass_percent, quiz_percent}`.
+  A result waits for the teacher's release. Below the pass mark, the next attempt opens only after the learner scores
+  quiz_percent or more on the practice topic quiz for every topic where they got less than the pass share right (a topic
+  without a quiz is listed but never blocks), or when a teacher opens it with a reason (audited). Attempt limits still apply;
+  nothing here changes a mark. Start refuses with `result_pending`, `already_passed` or `prepare_first`.
+- Controlled tests now prefer questions the learner has not met in practice.
+- Learner: Coursework → "Tests & quizzes" leads with Module tests: proctoring shown on each row, pass mark, and after a
+  fail the topics to prepare with their best quiz score and a link that opens that quiz. Start goes through the device check.
+- Teacher: Teaching → "Tests & results" (new): release results, each learner's last result, status (waiting for release,
+  passed, preparing n of m topics, retake open) and "Open the retake" with a reason. Staff home has a "Test results to
+  release" tile. Before this there was no screen to release test results (API only).
+- This course (local script): six module tests, 30 min, 2 attempts, camera + entire screen + full screen, pass mark 50%,
+  quiz bar 60%. No proctoring service is configured on this machine, so the device check says the test is not
+  camera-monitored and runs it with session events only; it is never shown as protected.
+- Results: API 216 passed (`test_46_retake.py`), ruff/tsc/eslint/vitest clean, Playwright 10 passed. Walked through as learner
+  and teacher: start through the device check, submit, release, prepare list, open quiz, teacher unlock, retake open;
+  walkthrough rows removed and the learner's state checked against the backup.

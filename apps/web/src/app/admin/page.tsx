@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { ClipboardCheck, type LucideIcon, MessageCircleQuestion, PenLine, ShieldCheck } from "lucide-react";
+import { ClipboardCheck, ClipboardList, type LucideIcon, MessageCircleQuestion, PenLine, ShieldCheck } from "lucide-react";
 import { CourseCards } from "@/components/course-cards";
 import { StudentsCard } from "@/components/students-card";
 import { AdminShell } from "@/components/shell";
@@ -43,18 +43,20 @@ function Waiting() {
   const doubts = useQuery(o ? `w-d:${o}` : null, () => call<{ doubts: unknown[]; drafts: unknown[] }>("GET", `/api/v1/faculty/doubts?offering_id=${o}&status=awaiting_faculty`));
   const written = useQuery(o ? `w-w:${o}` : null, () => call<unknown[]>("GET", `/api/v1/faculty/offerings/${o}/written-answers?marked=false`));
   const grading = useQuery(o ? `w-g:${o}` : null, () => call<unknown[]>("GET", `/api/v1/faculty/grading?offering_id=${o}&status=submitted`));
+  const tests = useQuery(o ? `w-t:${o}` : null, () => call<{ submitted: number; released: number }[]>("GET", `/api/v1/faculty/offerings/${o}/tests`));
   const reviews = useQuery(o ? `w-r:${o}` : null, () => call<{ incidents: unknown[]; access_requests: unknown[] }>("GET", `/api/v1/faculty/incidents?offering_id=${o}`));
   if (!o) return null;
   const tiles: [string, string, number | undefined, LucideIcon][] = [
     ["Learner questions", `/faculty?offering=${o}`, doubts.data && doubts.data.doubts.length + doubts.data.drafts.length, MessageCircleQuestion],
     ["Written answers to mark", `/faculty/written?offering=${o}`, written.data?.length, PenLine],
     ["Coursework to grade", `/faculty/grading?offering=${o}`, grading.data?.length, ClipboardCheck],
+    ["Test results to release", `/faculty/tests?offering=${o}`, tests.data?.reduce((n, t) => n + t.submitted - t.released, 0), ClipboardList],
     ["Test sessions to review", `/faculty/incidents?offering=${o}`, reviews.data && reviews.data.incidents.length + reviews.data.access_requests.length, ShieldCheck],
   ];
   return (
     <section aria-labelledby="wait" className="mb-8">
       <h2 id="wait" className="mb-3 text-lg font-bold">Waiting for you</h2>
-      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {tiles.map(([label, href, n, I]) => (
           <li key={label}>
             <Link href={href} className={`flex h-full items-center gap-4 rounded-3xl border p-4 hover:border-ink ${n ? "border-marker-strong bg-marker/25" : "border-line bg-surface"}`}>

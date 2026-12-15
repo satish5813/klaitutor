@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
-from app import gaps, proctor, runner, scoring
+from app import diagnostic, gaps, proctor, retake, runner, scoring
 from app.db import get_db
 from app.errors import ApiError, not_found
 from app.models import Attempt, Blueprint, Enrollment, Item, Offering, Response, User
@@ -53,6 +53,10 @@ class EventIn(BaseModel):
     active_ms: int = Field(0, ge=0, le=600_000)
 
 
+class UnlockIn(BaseModel):
+    reason: str = Field(min_length=3, max_length=300)
+
+
 class AccommodationIn(BaseModel):
     extra_time_pct: int = Field(0, ge=0, le=100)
     note: str = Field("", max_length=300)
@@ -89,6 +93,7 @@ def assemble(db: Session, bp: Blueprint, user_id, vid, seed: str, band: int) -> 
     for i, a in enumerate(db.scalars(select(Attempt).where(Attempt.user_id == user_id, Attempt.blueprint_id == bp.id).order_by(Attempt.started_at))):
         for f in a.state.get("form", []):
             history[f["item_id"]] = i + 1
+    seen = set(db.scalars(select(Response.item_id).where(Response.user_id == user_id, Response.version_id == vid))) if bp.controlled else set()
     rng = random.Random(int(hashlib.sha256(seed.encode()).hexdigest(), 16))
     modes = ("controlled", "both") if bp.controlled else ("practice", "both")
     form, taken = [], set()
@@ -101,7 +106,8 @@ def assemble(db: Session, bp: Blueprint, user_id, vid, seed: str, band: int) -> 
         shown = gaps.example_ids(db, vid, cell["knowledge_id"])
         pool = [i for i in db.scalars(q) if str(i.id) not in taken and i.id not in shown]
         rng.shuffle(pool)
-        pool.sort(key=lambda i: (history.get(str(i.id), 0), 0 if bp.controlled else abs(i.difficulty - band)))
+        # a controlled test prefers questions this learner has not met in practice
+        pool.sort(key=lambda i: (history.get(str(i.id), 0), i.id in seen, 0 if bp.controlled else abs(i.difficulty - band)))
         count = int(cell.get("count", 1))
         chosen = pool[:count]
         per = (cell["marks"] / count) if cell.get("marks") is not None else None
@@ -165,7 +171,7 @@ def _expire(db: Session, a: Attempt) -> bool:
 @router.get("/offerings/{offering_id}/assessments")
 def assessments(offering_id: uuid.UUID, db: Session = Depends(get_db), p: Principal = Depends(current_principal)):
     off, vid = learner_version(db, p, offering_id)
-    out = []
+    out, names = [], diagnostic.names_for(db, vid)
     for bp in db.scalars(select(Blueprint).where(Blueprint.version_id == vid, Blueprint.kind != "diagnostic").order_by(Blueprint.controlled, Blueprint.title)):
         mine = list(db.scalars(select(Attempt).where(Attempt.user_id == p.id, Attempt.blueprint_id == bp.id).order_by(Attempt.started_at.desc())))
         done = [a for a in mine if a.status == "finished"]
@@ -176,7 +182,8 @@ def assessments(offering_id: uuid.UUID, db: Session = Depends(get_db), p: Princi
                     "nodes": list(dict.fromkeys(c["knowledge_id"] for c in bp.cells)), "duration_min": bp.duration_min if bp.controlled else None,
                     "max_attempts": bp.max_attempts, "used": len(mine), "in_progress": next((str(a.id) for a in mine if a.status == "in_progress"), None),
                     "last": (last.state.get("result") or {}).get("percent") if released else None, "last_id": str(last.id) if last else None,
-                    "awaiting_release": bool(last) and not released, "proctoring": proctor.config(bp)})
+                    "awaiting_release": bool(last) and not released, "proctoring": proctor.config(bp),
+                    "retake": retake.state(db, p.id, bp, mine, names)})
     return {"offering_id": str(off.id), "accommodations": accommodations(db, p.id), "items": out, "proctor_service": proctor.status()}
 
 
@@ -195,6 +202,11 @@ def start(body: StartIn, db: Session = Depends(get_db), p: Principal = Depends(c
     used = len(list(db.scalars(select(Attempt.id).where(Attempt.user_id == p.id, Attempt.blueprint_id == bp.id))))
     if bp.controlled and bp.max_attempts is not None and used >= bp.max_attempts:
         raise ApiError(409, "attempts_exhausted", f"You have used all {bp.max_attempts} attempt(s) for this test")
+    if bp.controlled:
+        mine = list(db.scalars(select(Attempt).where(Attempt.user_id == p.id, Attempt.blueprint_id == bp.id).order_by(Attempt.started_at.desc())))
+        rt = retake.state(db, p.id, bp, mine, diagnostic.names_for(db, vid))
+        if b := retake.blocks(rt):
+            raise ApiError(409, b[0], b[1], details={"retake": rt})
     if bp.controlled:
         other = db.scalar(select(Attempt).where(Attempt.user_id == p.id, Attempt.kind == "exam", Attempt.status == "in_progress"))
         if other and not _expire(db, other):
@@ -382,7 +394,7 @@ def staff_tests(offering_id: uuid.UUID, db: Session = Depends(get_db), p: Princi
     out = []
     for bp in db.scalars(select(Blueprint).where(Blueprint.version_id.in_(vids), Blueprint.controlled.is_(True))):
         atts = list(db.scalars(select(Attempt).where(Attempt.offering_id == off.id, Attempt.blueprint_id == bp.id)))
-        out.append({"id": str(bp.id), "title": bp.title, "kind": bp.kind, "in_progress": sum(a.status == "in_progress" for a in atts),
+        out.append({"id": str(bp.id), "ref": bp.external_id, "title": bp.title, "kind": bp.kind, "in_progress": sum(a.status == "in_progress" for a in atts),
                     "submitted": sum(a.status == "finished" for a in atts), "released": sum(bool(a.state.get("released")) for a in atts)})
     return out
 
@@ -404,6 +416,48 @@ def release(offering_id: uuid.UUID, blueprint_id: uuid.UUID, request: Request, d
     audit(db, request, p, "test.release", "blueprint", blueprint_id, offering=str(off.id), attempts=n)
     db.commit()
     return {"released": n}
+
+
+@router.get("/faculty/offerings/{offering_id}/tests/{blueprint_id}/results")
+def staff_results(offering_id: uuid.UUID, blueprint_id: uuid.UUID, db: Session = Depends(get_db), p: Principal = Depends(current_principal)):
+    """One row per learner who took the test: last result, release, and where they are on prepare-then-retake."""
+    off = _staff(db, p, offering_id, "faculty", "coordinator", "admin", "auditor")
+    bp = db.get(Blueprint, blueprint_id)
+    if bp is None or bp.tenant_id != p.tenant_id or not bp.controlled:
+        raise not_found("test")
+    names = diagnostic.names_for(db, bp.version_id)
+    by: dict = {}
+    for a in db.scalars(select(Attempt).where(Attempt.offering_id == off.id, Attempt.blueprint_id == bp.id).order_by(Attempt.started_at.desc())):
+        by.setdefault(a.user_id, []).append(a)
+    rows = []
+    for uid, atts in by.items():
+        u, last = db.get(User, uid), next((a for a in atts if a.status == "finished"), None)
+        rows.append({"user_id": str(uid), "name": u.display_name, "attempts": len(atts), "in_progress": any(a.status == "in_progress" for a in atts),
+                     "percent": (last.state.get("result") or {}).get("percent") if last else None, "released": bool(last and last.state.get("released")),
+                     "retake": retake.state(db, uid, bp, atts, names)})
+    rows.sort(key=lambda r: r["name"])
+    return {"id": str(bp.id), "title": bp.title, "max_attempts": bp.max_attempts, "rule": (bp.settings or {}).get("retake"), "learners": rows}
+
+
+@router.post("/faculty/offerings/{offering_id}/tests/{blueprint_id}/learners/{user_id}/unlock")
+def unlock_retake(offering_id: uuid.UUID, blueprint_id: uuid.UUID, user_id: uuid.UUID, body: UnlockIn, request: Request,
+                  db: Session = Depends(get_db), p: Principal = Depends(current_principal)):
+    """A teacher opens the retake without the preparation (for example after illness). Attempt limits still apply."""
+    off = _staff(db, p, offering_id, "faculty", "coordinator", "admin")
+    bp = db.get(Blueprint, blueprint_id)
+    if bp is None or bp.tenant_id != p.tenant_id:
+        raise not_found("test")
+    atts = list(db.scalars(select(Attempt).where(Attempt.offering_id == off.id, Attempt.blueprint_id == bp.id, Attempt.user_id == user_id)
+                           .order_by(Attempt.started_at.desc())))
+    rt = retake.state(db, user_id, bp, atts, {})
+    if not rt or rt["state"] != "prepare":
+        raise ApiError(409, "nothing_to_unlock", "This learner is not waiting to prepare for a retake")
+    last = db.get(Attempt, retake.unlock_id(rt), with_for_update=True)
+    last.state = {**last.state, "retake_unlocked": {"by": str(p.id), "at": _now().isoformat(), "reason": body.reason}}
+    flag_modified(last, "state")
+    audit(db, request, p, "test.retake_unlock", "attempt", last.id, offering=str(off.id), reason=body.reason)
+    db.commit()
+    return retake.state(db, user_id, bp, atts, diagnostic.names_for(db, bp.version_id))
 
 
 @router.put("/faculty/offerings/{offering_id}/learners/{user_id}/accommodations")

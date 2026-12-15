@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ClipboardList, FlaskConical, ListChecks, Mic } from "lucide-react";
 
 const TABS = [
-  { href: "/quizzes", label: "Quizzes", icon: ListChecks },
+  { href: "/quizzes", label: "Tests & quizzes", icon: ListChecks },
   { href: "/assignments", label: "Assignments", icon: ClipboardList },
   { href: "/labs", label: "Labs", icon: FlaskConical },
   { href: "/viva", label: "Viva", icon: Mic },

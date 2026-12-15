@@ -33,6 +33,7 @@ const ADMIN_NAV: NavItem[] = [
     { href: "/faculty", label: "Faculty desk", roles: ["faculty", "coordinator", "admin"] },
     { href: "/faculty/students", label: "Student performance", roles: STAFF },
     { href: "/faculty/grading", label: "Grading", roles: STAFF },
+    { href: "/faculty/tests", label: "Tests & results", roles: STAFF },
     { href: "/faculty/written", label: "Written answers", roles: ["faculty", "coordinator", "admin"] },
     { href: "/faculty/incidents", label: "Session reviews", roles: STAFF }] },
   { href: "/reports/students", label: "Reports", roles: STAFF, icon: ChartNoAxesColumn, match: /^\/(reports|management|admin\/costs)/, children: [
