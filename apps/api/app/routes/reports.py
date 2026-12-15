@@ -2,7 +2,9 @@
 every view of named learner evidence and every export is audited."""
 import csv
 import io
+import re
 import uuid
+from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Request
@@ -12,11 +14,11 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app import analytics, diagnostic
+from app import analytics, diagnostic, gaps, performance
 from app.db import get_db
 from app.errors import ApiError, not_found
-from app.models import (Attempt, Blueprint, Course, Decision, Enrollment, Intervention, KnowledgeState, Offering, Response, ReviewSchedule,
-                        User)
+from app.models import (Attempt, Blueprint, Course, Decision, Doubt, Enrollment, Intervention, Item, KnowledgeNode, KnowledgeState, MethodFeedback,
+                        Offering, Response, ReviewSchedule, User)
 from app.pdftext import text_pdf
 from app.security import Principal, audit, current_principal
 
@@ -76,7 +78,7 @@ def _inbox(db: Session, off: Offering) -> list[dict]:
 @router.get("/faculty/cohorts")
 def cohorts(db: Session = Depends(get_db), p: Principal = Depends(current_principal)):
     out = []
-    for off in db.scalars(select(Offering).where(Offering.tenant_id == p.tenant_id).order_by(Offering.title)):
+    for off in db.scalars(select(Offering).where(Offering.tenant_id == p.tenant_id).order_by(Offering.created_at.desc())):
         if not p.staff_for_offering(off, *STAFF):
             continue
         n = db.scalar(select(func.count()).select_from(Enrollment).where(Enrollment.offering_id == off.id, Enrollment.status == "active"))
@@ -134,6 +136,53 @@ def learner(offering_id: uuid.UUID, user_id: uuid.UUID, request: Request, db: Se
             "timeline": timeline,
             "recalls": [{"node": s.node_id, "stage": s.stage, "due_at": s.due_at.isoformat(), "history": s.history[-5:]}
                         for s in db.scalars(select(ReviewSchedule).where(ReviewSchedule.user_id == user_id, ReviewSchedule.version_id == vid))]}
+
+
+@router.get("/faculty/cohorts/{offering_id}/performance")
+def student_performance(offering_id: uuid.UUID, request: Request, db: Session = Depends(get_db), p: Principal = Depends(current_principal)):
+    """Each student's practice funnel (Easy → Medium → Hard), weak and strong topics, recoveries and prerequisites to revise (perf-v1)."""
+    off = _offering(db, p, offering_id)
+    enr = list(db.scalars(select(Enrollment).where(Enrollment.offering_id == off.id, Enrollment.status == "active")))
+    learners = {e.user_id: db.get(User, e.user_id).display_name for e in enr}
+    vids = {e.version_id or off.current_version_id for e in enr} - {None}
+    names: dict = {}
+    pre: dict = {}
+    for vid in vids:
+        names |= diagnostic.names_for(db, vid)
+        pre[vid] = diagnostic.edges(db, vid)
+    atts = {a.id: a for a in db.scalars(select(Attempt).where(Attempt.offering_id == off.id, Attempt.kind == "practice",
+                                                              Attempt.user_id.in_(list(learners))))}
+    resp = list(db.scalars(select(Response).where(Response.attempt_id.in_(list(atts))).order_by(Response.created_at))) if atts else []
+    items = {i.id: i for i in db.scalars(select(Item).where(Item.id.in_({r.item_id for r in resp})))} if resp else {}
+    rows = []
+    for r in resp:
+        a, it = atts[r.attempt_id], items.get(r.item_id)
+        node = a.target_node or (a.state or {}).get("node") or r.node_id
+        if it is None or not node:
+            continue
+        needs = (it.scoring or {}).get("needs") or sorted(diagnostic.graph.prerequisites(pre.get(a.version_id, []), node))
+        rows.append({"learner": r.user_id, "attempt": a.id, "node": node, "item": r.item_id, "stage": gaps.stage(it.difficulty),
+                     "correct": r.correct, "needs": needs})
+    out = performance.build(learners, rows, names)
+    cur = off.current_version_id
+    course_topics = [{"node": n.external_id, "name": n.name, "co": (n.attrs or {}).get("co"), "week": (n.attrs or {}).get("week")}
+                     for n in db.scalars(select(KnowledgeNode).where(KnowledgeNode.version_id == cur, KnowledgeNode.kind == "concept")
+                                         .order_by(KnowledgeNode.position, KnowledgeNode.external_id))]
+    course_topics.sort(key=lambda t: (str(t["co"] or "~"), [int(x) for x in re.findall(r"\d+", t["node"])] or [0]))  # CO1 first, then W1.1, W1.2 … W10.1
+    ids = list(learners)
+    signals: dict = defaultdict(lambda: {"help": 0, "doubts": 0, "not_helped": 0})
+    for kind, model, cond in (("help", Decision, Decision.reason_code == "help_requested"), ("doubts", Doubt, Doubt.offering_id == off.id),
+                              ("not_helped", MethodFeedback, MethodFeedback.outcome == "not_helped")):
+        for node, n in db.execute(select(model.node_id, func.count(func.distinct(model.user_id))).where(model.user_id.in_(ids), cond)
+                                  .group_by(model.node_id)):
+            if node:
+                signals[node][kind] = n
+    out["by_co"] = performance.by_co(out["topics"], course_topics, len(learners), signals)
+    audit(db, request, p, "evidence.access", "cohort", off.id, view="performance")
+    db.commit()
+    return {"offering": {"id": str(off.id), "title": off.title}} | out | {
+        "note": "From the first answer to each practice question, with the pyramid's two-thirds bar. A pointer to where help is needed; "
+                "not a mark, a mastery decision or a judgement about the student."}
 
 
 @router.put("/faculty/interventions/{intervention_id}")

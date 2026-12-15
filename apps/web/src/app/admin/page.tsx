@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { CourseCards } from "@/components/course-cards";
+import { StudentsCard } from "@/components/students-card";
 import { AdminShell } from "@/components/shell";
 import { Badge, Card, PageHeader } from "@/components/ui";
 import { call } from "@/lib/api";
@@ -46,7 +47,10 @@ export default function Home() {
           <h2 className="mb-2 font-bold">Your courses and their next step</h2>
           <CourseCards />
         </section>
-        {hasRole(me, "admin", "coordinator", "auditor") && <Setup />}
+        <div className="space-y-4">
+          {hasRole(me, "admin", "coordinator", "auditor") && <Setup />}
+          <StudentsCard />
+        </div>
       </div>
     </AdminShell>
   );

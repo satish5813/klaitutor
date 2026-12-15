@@ -79,7 +79,7 @@ def list_items(version_id: uuid.UUID, node: str | None = None, type: str | None 
         q = q.where(Item.type == type)
     if mode:
         q = q.where(Item.mode.in_((mode, "both")))
-    return [item_out(i) for i in db.scalars(q.order_by(Item.external_id))]
+    return [item_out(i) for i in db.scalars(q.order_by(Item.status == "rejected", Item.external_id))]
 
 
 @router.post("/versions/{version_id}/items", status_code=201)

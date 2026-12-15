@@ -866,3 +866,75 @@ adapter stays in place, unused unless configured.
 - API: `PUT /admin/proctoring/courses/{id}`, `GET /admin/proctoring` lists `topic_exams`; `POST /attempts` (ladder, topic) needs `notice_accepted` and `devices` when proctored; `POST /attempts/{id}/proctor/events`. Migration 0021: proctor events without a test blueprint. `proctor.begin` moved from the sessions route into `app/proctor.py` (shared).
 - Demo course DEMO-26BB1314E now has topic-exam proctoring on (camera, entire screen, full screen) so it can be tried; demo learner1 has proctored W3.1 attempts.
 - Checks: API 198 passed (new `test_39_topic_exam_proctoring`); ruff, tsc, eslint, vitest clean; Playwright 16 passed; flow checked by screenshot with Chrome's test camera and screen.
+
+## Course-page bulk accept and BANA demo class (2026-12-15)
+- Review page: "Drafts taken from the course page" card with "Accept all course-page material" and "Accept all course-page questions" (`POST /versions/{id}/review/accept-course-page`, reviewers only). AI drafts, failing checks and empty pages stay in the queue; each acceptance is a review decision plus one audit entry. Test: test_37.
+- Release check: a rejected asset no longer blocks when its topic was removed, or when it is a slide whose deck was replaced by approved slides from another source. Test: test_14.
+- Dev data, at the course owner's instruction: BANA draft accepted (course-page material and questions, AI prerequisite drafts with cited sources), published as **Demo release 1** (demo label, so draft PO/PSO stay warnings) to class "Business Analytics Essentials (26BB1314E) · Demo class". Enrolled: learner1 and a new student@demo.example.org (password in `apps/api/var/dev-credentials.json`). Topic exams use camera, entire screen and full screen. Official PO/PSO and an official release still need the department's documents.
+
+## Syllabus first, prerequisite notes in place, typeset maths and diagrams (2026-12-15)
+- Students open a course on **Your syllabus** (CO columns by week). Each CO column lists what to know first from earlier courses; choosing a topic shows a prerequisite table (topic, where it comes from, required directly or through another topic, why, notes opened in place with "Read"). The graph map stays one click away ("Course map").
+- Maths is typeset with KaTeX (`components/math.tsx`, `M`): `\(..\)`, `\[..\]`, `$$..$$`, and `$..$` only when it holds TeX, in notes, slides, mind maps and questions (practice, topic exam, timed exam). KaTeX output is escaped and `trust` is off. Speech reads the maths without delimiters. The course-page parser keeps LaTeX instead of flattening it to Unicode.
+- Diagrams: a course page's `<svg>` and embedded `data:image` pictures become figure blocks in notes and `stem.media` in questions, shown as images (nothing in them runs; `on*` attributes dropped; remote images not fetched). Code walk-throughs show as a flow diagram. Tests: test_37, `math.test.tsx`.
+- Dev data: BANA reloaded and published as **Demo release 2** to the demo class (both demo students moved to it); course-page material re-accepted at the course owner's instruction.
+
+## Practice: topic by topic, pyramid easy → medium → hard, report where it stops (2026-12-15)
+- Practice page opens with **Topic by topic**: per CO, a table of week, topic, what to know first (links to those notes), Notes, Practise and Topic exam.
+- Topic practice is a pyramid (`_next_practice`): easy, then medium, then hard (written/theory `case` questions included, marked by the teacher), at most 4 per stage. A stage whose marked first answers are under two thirds right stops the practice there; the report (gaps-v1, now with `stopped_at`) marks that stage, shows later stages as "Not reached", and lists the topic's prerequisites to revise when medium/hard questions are missed. Result counts questions, not hinted retries. Test: test_40.
+
+## Prerequisite refresher notes and Demo release 3 (2026-12-15)
+- Notes can carry `refresher_of` and `needed_for` (week, topic in this course, what it is used for); the notes page shows them as "Why you need this in this course" (a table). Inline `code` in any text shows in a code font. The reviewer-only "Review before students see it" line is no longer shown to students.
+- BANA: the 24 earlier-course topics got short, simple refreshers written by Claude (no model API; source file `apps/api/var/authored/bana_prereq_notes.py`, git-ignored): what it is, an everyday comparison, key terms, a small worked example, mistakes, recap, and the needed-for table built from the approved prerequisite links. Accepted at the course owner's instruction and published as **Demo release 3** to the demo class; all 62 topics have notes (checked as a student).
+- Demo accounts: learner1 withdrawn from the sample "Section A" course (reversible) so the demo shows one course; learner2 stays there for the end-to-end tests.
+
+## Full re-check, Demo release 7 and review PDFs (2026-12-15)
+- Walked every student, admin, faculty and coordinator page (40 pages): no page errors, no failed API calls. Fixes: admin pages open on the latest release (not release 1); faculty pages and attainment list the newest class first; rejected items sort last in the review queue, material list and question bank; practice report says "No questions at this level for this topic" for a skipped level and "missed harder questions"; learner role shown on the account page; "Nothing needed first" wording; Next.js dev badge off.
+- Found 11 of 24 prerequisite mind maps cut off (approved in bulk earlier) and one off-topic slide deck. Rebuilt all 24 prerequisite slide decks (165 slides, each checked to fit) and mind maps from the approved refreshers, no model call (`apps/api/var/authored/prereq_slides_mindmaps.py`, git-ignored). Published as Demo release 7 to the demo class.
+- Review PDFs in `apps/api/var/reports/` (git-ignored): course build cost (₹642.68 spent, ₹23.58 of it still in use; why the rest was replaced; estimate for the next course) with the staff flow, and the student flow, each ending with the inputs we need from the reviewer.
+- Review PDFs now end with "Planned next": faculty videos per topic, 10+ questions per topic, Telugu material.
+
+## Pending (2026-12-15)
+- **Questions per topic**: done for the 38 course topics in Demo release 9 (below); the 24 prerequisite topics still have none, and faculty should check the flagged questions.
+- **Outcomes step tick**: waits for the official PO/PSO list with a cited source (demo release uses a labelled provisional draft).
+- Telugu material (needs a reviewer); attainment formula confirmation; institutional proctoring API, SSO, deployment/HTTPS, email/SMS reminders, provider invoice matching.
+- Work since commit acd8878 is not committed.
+
+## Faculty videos per topic (2026-12-15)
+- Staff topic popup (course page) has a **Videos** tab: faculty/coordinator/admin paste a link with optional start/end (minutes:seconds) and a note.
+  `POST /versions/{id}/topics/{node}/videos` (draft versions only, 409 `version_frozen` otherwise; https only; duplicate link 409; audited
+  `asset.video_add`). Stored as asset kind `video`, rights `link`, status draft until accepted in Review & release; optional for release.
+- `app/videos.py` parses links: YouTube (watch, youtu.be, embed, shorts, live; `t=` as start) plays via youtube-nocookie embed with start/end;
+  Google Drive file links play via `/preview`; any other https link opens in a new tab. Nothing is downloaded or generated.
+- Learners: `GET /nodes/{node}/assets` returns approved `videos`; the topic page shows a **Videos** tab (sandboxed iframe, part to watch, note).
+- Demo release 8 (`apps/api/var/authored/demo_videos.py`, git-ignored): two example videos on "Joins, GROUP BY and HAVING" and one on W2.1,
+  checked with YouTube oEmbed, labelled "Demo example: faculty will confirm or replace it", published to the demo class, enrolments moved.
+- Tests: `tests/test_41_videos.py` (3). Results: API 205 passed, ruff/tsc/eslint/vitest clean, Playwright 16 passed; both Videos tabs checked in
+  the browser with no page errors. Review PDFs updated (staff step "Faculty videos", student step "Videos from the faculty").
+- Not done: removing a draft video is by rejecting it in Review & release (no delete button); Drive videos cannot jump to a start time.
+
+## Student performance report (2026-12-15)
+- `app/performance.py` (rules perf-v1) and `GET /faculty/cohorts/{offering}/performance` (staff of the class only; access audited as `evidence.access`).
+  From the first answer to each practice question with the pyramid's two-thirds bar: a topic is **weak** if the student stopped at Easy or Medium,
+  **strong** if they passed Hard, otherwise **developing**. Groups: Need support / On track / Strong / Not started.
+- **Topics by CO**: every course topic in syllabus order, grouped by CO, as a 100% bar over the class (weak / developing / strong / not practised),
+  with a verdict: *Understood well* (2/3 of those who practised got past Medium), *Needs attention* (1/3 or more weak), *Mixed*, or *Too few to say* (< 3 practised).
+  "Show as table" gives the same numbers as a table. Two lists: Understood well / Needs attention.
+- **Explicit "did not understand" signals per topic**, counted as distinct students: "I didn't understand" presses, Ask Teacher questions, and "this did not help" feedback.
+  No sentiment or emotion analysis: it conflicts with the no-emotion-recognition rule, is unreliable on short mixed-language text, and would need paid AI calls.
+- Also on the page: the class funnel (Easy / Medium / Hard passed), the students table (funnel, weak topics, recovered topics, earlier topics to revise first),
+  and a student × topic colour grid. Status colours were checked for colour-blind separation and every segment also carries its count.
+- Where: Reports → Student performance (admin, coordinator); Teaching → Student performance (faculty, `/faculty/students`); a Students card on staff Home and on the Faculty desk.
+- Demo data: `apps/api/var/authored/sample_students.py` (git-ignored) makes 8 demo learners "Sample student 01–08" (no password, `is_demo`) with simulated practice on W1.1–W4.4.
+  Reruns replace their earlier data. These are simulated, not real students.
+- Tests: `tests/test_42_performance.py` (4) and a faculty journey in `e2e/journeys.spec.ts`.
+
+## Questions per topic, Demo release 9 (2026-12-15)
+- 263 new multiple-choice questions written without paid AI (100 Easy, 77 Medium, 86 Hard) from each topic's own notes, so every one of the 38 course topics has
+  at least 4 Easy, 3 Medium and 3 Hard. Each has 4 options, a worked solution, a reason for every wrong option, one hint that does not give the answer,
+  and (Medium/Hard) the prerequisite topics a miss points to. All pass `bank.validate_item` plus authoring checks (option lengths, answer-position spread, no repeats).
+- Loaded by `apps/api/var/authored/load_questions.py` (git-ignored) as **Demo release 9** (`is_demo`, ids `QW-<topic>-<nn>`), accepted, release-checked and published to the demo class.
+- For faculty to check: W12.2 has the same notes as W12.1; W4.4/W6.2 assume Type 2 slowly changing dimensions from the earlier course; W6.3 profit-bridge rule was
+  derived from the notes' figures; some scenario figures are illustrative (stated in the questions); W1.2, W7.1, W10.3, W10.4, W11.2, W12.3 have no prerequisites,
+  so a miss there names no earlier topic.
+- Effect on the demo class: Hard passed rose from 0% to 36% of topic practices; most topics now show a real weak/developing/strong spread.
+- Results: API 209 passed, ruff/tsc/eslint/vitest clean, Playwright 9 passed (desktop).

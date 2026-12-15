@@ -1,4 +1,5 @@
 import { Badge } from "./ui";
+import { M } from "@/components/math";
 
 type Step = { say: string; sql?: string; calc?: string; result?: string };
 export type Lesson = {
@@ -8,9 +9,10 @@ export type Lesson = {
   key_terms?: { term: string; meaning: string }[]; tables?: TableT[]; diagrams?: DiagramT[];
   explanations?: { lens: string; text: string }[]; mistakes?: { mistake: string; fix: string }[]; written_by?: string;
   outcomes?: { text: string; co: string; btl: number }[]; sections?: PageSection[];
+  needed_for?: { week: string; topic: string; use: string }[]; refresher_of?: string;
 };
 type Block = { kind: "p" | "formula" | "worked"; text: string } | { kind: "list"; items: string[] } | ({ kind: "table" } & TableT)
-  | { kind: "visual"; title: string; text: string } | { kind: "code"; language: string; code: string; flow: string[]; output: string };
+  | { kind: "visual"; title: string; text: string } | { kind: "figure"; src: string; caption: string } | { kind: "code"; language: string; code: string; flow: string[]; output: string };
 type PageSection = { ref: string; big_idea: string; analogy: string; ask: string[]; mistakes: string[]; blocks: Block[];
   case: { industry: string; who: string; illustrative: boolean; situation: string; helps: string; decision: string } | null };
 const LEVEL = ["", "Remember", "Understand", "Apply", "Analyse", "Evaluate", "Create"];
@@ -38,8 +40,8 @@ function DataTable({ t }: { t: TableT }) {
     <figure className="mt-4 overflow-x-auto">
       {t.title && <figcaption className="mb-2 text-sm font-semibold">{t.title}</figcaption>}
       <table className="w-full border-collapse overflow-hidden rounded-xl text-sm">
-        <thead><tr>{t.columns.map((c) => <th key={c} scope="col" className="bg-ink px-3 py-2 text-left font-semibold text-white">{c}</th>)}</tr></thead>
-        <tbody>{t.rows.map((r, i) => <tr key={i} className="odd:bg-white even:bg-canvas">{r.map((c, j) => <td key={j} className={`border-t border-line px-3 py-2 align-top ${j === 0 ? "font-medium" : ""}`}>{c}</td>)}</tr>)}</tbody>
+        <thead><tr>{t.columns.map((c) => <th key={c} scope="col" className="bg-ink px-3 py-2 text-left font-semibold text-white"><M t={c} /></th>)}</tr></thead>
+        <tbody>{t.rows.map((r, i) => <tr key={i} className="odd:bg-white even:bg-canvas">{r.map((c, j) => <td key={j} className={`border-t border-line px-3 py-2 align-top ${j === 0 ? "font-medium" : ""}`}><M t={c} /></td>)}</tr>)}</tbody>
       </table>
     </figure>
   );
@@ -49,8 +51,8 @@ function Box({ n, label, detail, strong, children }: { n?: number; label: string
   return (
     <div className={`h-full rounded-xl border-2 px-3 py-2.5 ${strong ? "border-ink bg-ink text-white" : "border-teal/40 bg-white"}`}>
       <p className="flex items-start gap-2 font-semibold leading-snug">
-        {n !== undefined && <span aria-hidden="true" className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-teal text-[11px] text-white">{n}</span>}{label}</p>
-      {detail && <p className={`mt-1 text-sm leading-snug ${strong ? "text-white/80" : "text-muted"}`}>{detail}</p>}
+        {n !== undefined && <span aria-hidden="true" className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-teal text-[11px] text-white">{n}</span>}<M t={label} /></p>
+      {detail && <p className={`mt-1 text-sm leading-snug ${strong ? "text-white/80" : "text-muted"}`}><M t={detail} /></p>}
       {children}
     </div>
   );
@@ -101,24 +103,31 @@ export function Diagram({ d }: { d: DiagramT }) {
   );
 }
 
+/** A drawn diagram from the source, shown as an image so nothing in it runs. */
+export function Figure({ src, caption }: { src: string; caption?: string }) {
+  // eslint-disable-next-line @next/next/no-img-element -- embedded data: images from approved material; next/image does not apply
+  return <figure className="my-4 rounded-xl border border-line bg-white p-3"><img src={src} alt={caption || "Diagram"} className="mx-auto max-h-[28rem] w-auto max-w-full" />{caption && <figcaption className="mt-2 text-center text-sm text-muted">{caption}</figcaption>}</figure>;
+}
+
 /** Renders a structured lesson. `showSolution` hides the solution behind a disclosure for learners. */
 function BlockView({ b }: { b: Block }) {
   switch (b.kind) {
-    case "formula": return <p className="my-3 overflow-x-auto rounded-xl bg-canvas px-4 py-3 text-center font-medium tracking-wide">{b.text}</p>;
+    case "formula": return <p className="my-3 overflow-x-auto rounded-xl bg-canvas px-4 py-3 text-center font-medium tracking-wide"><M t={b.text} /></p>;
     case "worked": return (
-      <div className="my-4 rounded-xl border-2 border-teal/40 bg-white p-4"><p className="mb-1 font-semibold text-teal-strong">Example</p><p>{b.text}</p></div>);
-    case "list": return <ul className="my-2 list-disc space-y-1 pl-5">{b.items.map((x, i) => <li key={i}>{x}</li>)}</ul>;
+      <div className="my-4 rounded-xl border-2 border-teal/40 bg-white p-4"><p className="mb-1 font-semibold text-teal-strong">Example</p><p><M t={b.text} /></p></div>);
+    case "figure": return <Figure src={b.src} caption={b.caption} />;
+    case "list": return <ul className="my-2 list-disc space-y-1 pl-5">{b.items.map((x, i) => <li key={i}><M t={x} /></li>)}</ul>;
     case "table": return <DataTable t={b} />;
     case "visual": return (
-      <p className="my-3 rounded-xl border border-line bg-white p-3 text-sm"><span className="font-semibold">{b.title || "Chart"}: what it shows.</span> {b.text}</p>);
+      <p className="my-3 rounded-xl border border-line bg-white p-3 text-sm"><span className="font-semibold">{b.title || "Chart"}: what it shows.</span> <M t={b.text} /></p>);
     case "code": return (
       <details className="my-3 rounded-xl border border-line bg-white p-3">
         <summary className="cursor-pointer font-semibold">Code{b.language ? ` (${b.language})` : ""}: {b.flow.length ? `${b.flow.length} steps` : "show"}, with the verified output</summary>
-        {b.flow.length > 0 && <ol className="mt-2 list-decimal space-y-0.5 pl-5 text-sm">{b.flow.map((f, i) => <li key={i}>{f}</li>)}</ol>}
+        {b.flow.length > 0 && <Diagram d={{ kind: "flow", title: "How the code runs", nodes: b.flow.map((f) => ({ label: f })) }} />}
         <pre className="mt-2 overflow-x-auto rounded-lg bg-ink p-3 text-xs text-white"><code>{b.code}</code></pre>
         {b.output && <><p className="mt-2 text-xs font-semibold">Expected output</p><pre className="mt-1 overflow-x-auto rounded-lg bg-canvas p-3 text-xs"><code>{b.output}</code></pre></>}
       </details>);
-    default: return <p className="my-2">{b.text}</p>;
+    default: return <p className="my-2"><M t={b.text} /></p>;
   }
 }
 
@@ -129,31 +138,31 @@ function PageLesson({ L, lang }: { L: Lesson; lang: string }) {
       <h2 className="text-2xl font-bold">{L.title}</h2>
       {!!L.outcomes?.length && (
         <div className="mt-4 rounded-xl border-l-4 border-teal bg-teal/10 p-4"><p className="font-semibold">By the end you can</p>
-          <ul className="mt-1 space-y-1">{L.outcomes.map((o) => <li key={o.text}>{o.text} <span className="text-xs text-muted">({o.co}, {LEVEL[o.btl]} level L{o.btl})</span></li>)}</ul></div>
+          <ul className="mt-1 space-y-1">{L.outcomes.map((o) => <li key={o.text}><M t={o.text} /> <span className="text-xs text-muted">({o.co}, {LEVEL[o.btl]} level L{o.btl})</span></li>)}</ul></div>
       )}
       {L.sections!.map((s) => (
         <section key={s.ref} className="mt-8 border-t border-line pt-5">
           <p className="text-xs text-muted">Course page, section {s.ref.split(" ")[0]}</p>
           <h3 className="text-xl font-bold">{s.ref.replace(/^\d+\.\d+\s*/, "")}</h3>
-          <Sec title="What it is"><p className="text-[1.05rem]">{s.big_idea}</p>
-            {s.analogy && <p className="mt-3 rounded-xl bg-lavender p-4"><span className="font-semibold">Think of it like this.</span> {s.analogy}</p>}</Sec>
+          <Sec title="What it is"><p className="text-[1.05rem]"><M t={s.big_idea} /></p>
+            {s.analogy && <p className="mt-3 rounded-xl bg-lavender p-4"><span className="font-semibold">Think of it like this.</span> <M t={s.analogy} /></p>}</Sec>
           {s.case && (
             <Sec title="What it is used for">
               <p className="text-sm text-muted">{s.case.industry}{s.case.who ? `: ${s.case.who}` : ""}{s.case.illustrative ? " (illustrative scenario)" : ""}</p>
               <dl className="mt-2 grid gap-2 sm:grid-cols-3">
                 {([["The situation", s.case.situation], ["How this helps", s.case.helps], ["Decision and value", s.case.decision]] as const).filter(([, v]) => v).map(([k, v]) => (
-                  <div key={k} className="rounded-xl border border-line bg-white p-3"><dt className="font-semibold text-teal-strong">{k}</dt><dd className="mt-1 text-sm">{v}</dd></div>))}
+                  <div key={k} className="rounded-xl border border-line bg-white p-3"><dt className="font-semibold text-teal-strong">{k}</dt><dd className="mt-1 text-sm"><M t={v} /></dd></div>))}
               </dl>
-              {s.ask.length > 0 && <><p className="mt-3 font-semibold">Questions a manager should ask</p><ul className="list-disc pl-5">{s.ask.map((a) => <li key={a}>{a}</li>)}</ul></>}
+              {s.ask.length > 0 && <><p className="mt-3 font-semibold">Questions a manager should ask</p><ul className="list-disc pl-5">{s.ask.map((a) => <li key={a}><M t={a} /></li>)}</ul></>}
             </Sec>
           )}
           {s.blocks.length > 0 && <Sec title="How it is used">{s.blocks.map((b, i) => <BlockView key={i} b={b} />)}</Sec>}
           {s.mistakes.length > 0 && (
-            <Sec title="Common mistakes to avoid"><ul className="space-y-1.5">{s.mistakes.map((m) => <li key={m} className="flex gap-2"><span aria-hidden="true" className="font-bold text-st-support">!</span>{m}</li>)}</ul></Sec>
+            <Sec title="Common mistakes to avoid"><ul className="space-y-1.5">{s.mistakes.map((m) => <li key={m} className="flex gap-2"><span aria-hidden="true" className="font-bold text-st-support">!</span><M t={m} /></li>)}</ul></Sec>
           )}
         </section>
       ))}
-      {L.written_by && <p className="mt-8 text-xs text-muted">{L.written_by}. Review before students see it.</p>}
+      {L.written_by && <p className="mt-8 text-xs text-muted">{L.written_by}.</p>}
     </article>
   );
 }
@@ -165,35 +174,44 @@ export function LessonView({ lesson, lang = "en" }: { lesson: Lesson; lang?: str
     <article lang={lang} className="max-w-3xl">
       <h2 className="text-2xl font-bold">{L.title}</h2>
       {L.illustrative && <p className="mt-1"><Badge tone="demo">Illustrative numbers</Badge></p>}
-      {L.target && <p className="mt-4 rounded-xl border-l-4 border-teal bg-teal/10 p-4"><b>By the end you can:</b> {L.target}</p>}
+      {L.target && <p className="mt-4 rounded-xl border-l-4 border-teal bg-teal/10 p-4"><b>By the end you can:</b> <M t={L.target} /></p>}
+      {L.refresher_of && <p className="mt-1 text-sm text-muted">A short refresher from the earlier course {L.refresher_of}</p>}
+      {!!L.needed_for?.length && (
+        <Sec title="Why you need this in this course">
+          <div className="overflow-x-auto rounded-xl border border-line"><table className="w-full border-collapse text-sm">
+            <thead className="bg-ink text-left text-white"><tr><th scope="col" className="px-3 py-2">Week</th><th scope="col" className="px-3 py-2">Topic in this course</th><th scope="col" className="px-3 py-2">What you will use it for</th></tr></thead>
+            <tbody>{L.needed_for.map((n) => <tr key={n.topic} className="border-t border-line align-top odd:bg-white even:bg-canvas"><td className="px-3 py-2">{n.week}</td><td className="px-3 py-2 font-semibold">{n.topic}</td><td className="px-3 py-2"><M t={n.use} /></td></tr>)}</tbody>
+          </table></div>
+        </Sec>
+      )}
       {!!L.prerequisites?.length && <p className="mt-2 text-sm text-muted">Builds on: {L.prerequisites.join("; ")}</p>}
-      {L.what && <Sec title="What it is"><p className="text-[1.05rem]">{L.what}</p></Sec>}
+      {L.what && <Sec title="What it is"><p className="text-[1.05rem]"><M t={L.what} /></p></Sec>}
       {!!L.explanations?.length && (
         <Sec title="The same idea, several ways">
           <div className="space-y-2">{L.explanations.map((e) => (
             <div key={e.lens} className="grid gap-1 rounded-xl border border-line bg-white p-3 sm:grid-cols-[11rem_1fr] sm:gap-4">
-              <p className="font-semibold text-teal-strong">{e.lens}</p><p>{e.text}</p></div>))}</div>
+              <p className="font-semibold text-teal-strong">{e.lens}</p><p><M t={e.text} /></p></div>))}</div>
         </Sec>
       )}
       {!!L.key_terms?.length && (
         <Sec title="Key terms">
-          <dl className="grid gap-2 sm:grid-cols-2">{L.key_terms.map((k) => <div key={k.term} className="rounded-xl border border-line bg-white p-3"><dt className="font-semibold text-teal-strong">{k.term}</dt><dd className="mt-0.5 text-sm">{k.meaning}</dd></div>)}</dl>
+          <dl className="grid gap-2 sm:grid-cols-2">{L.key_terms.map((k) => <div key={k.term} className="rounded-xl border border-line bg-white p-3"><dt className="font-semibold text-teal-strong">{k.term}</dt><dd className="mt-0.5 text-sm"><M t={k.meaning} /></dd></div>)}</dl>
         </Sec>
       )}
       {!!L.diagrams?.length && <Sec title="The idea in a picture">{L.diagrams.map((d) => <Diagram key={d.title} d={d} />)}</Sec>}
-      {L.why && <Sec title="Why it matters">{L.why}</Sec>}
-      {L.analogy && <Sec title="Think of it like this"><p className="rounded-xl bg-lavender p-4">{L.analogy}</p></Sec>}
+      {L.why && <Sec title="Why it matters"><M t={L.why} /></Sec>}
+      {L.analogy && <Sec title="Think of it like this"><p className="rounded-xl bg-lavender p-4"><M t={L.analogy} /></p></Sec>}
       {!!L.tables?.length && <Sec title="At a glance">{L.tables.map((t) => <DataTable key={t.title} t={t} />)}</Sec>}
-      {!!L.where_used?.length && <Sec title="Where it is used"><ul className="list-disc space-y-1 pl-5">{L.where_used.map((w) => <li key={w}>{w}</li>)}</ul></Sec>}
+      {!!L.where_used?.length && <Sec title="Where it is used"><ul className="list-disc space-y-1 pl-5">{L.where_used.map((w) => <li key={w}><M t={w} /></li>)}</ul></Sec>}
       {steps.length > 0 && (
         <Sec title="Worked example" id="worked-example">
           <ol className="relative space-y-3 border-l-2 border-teal/40 pl-6">
             {steps.map((s, i) => (
               <li key={i} className="relative">
                 <span aria-hidden="true" className="absolute -left-[2.15rem] top-0.5 grid h-6 w-6 place-items-center rounded-full bg-teal text-xs font-semibold text-white">{i + 1}</span>
-                <p>{s.say}</p>
+                <p><M t={s.say} /></p>
                 {(s.sql || s.calc) && <pre className="mt-2 overflow-x-auto rounded-lg bg-ink p-3 text-sm text-white"><code>{s.sql || s.calc}</code></pre>}
-                {s.result && <p className="mt-1 text-sm"><b>Result:</b> {s.result}</p>}
+                {s.result && <p className="mt-1 text-sm"><b>Result:</b> <M t={s.result} /></p>}
               </li>
             ))}
           </ol>
@@ -204,13 +222,13 @@ export function LessonView({ lesson, lang = "en" }: { lesson: Lesson; lang?: str
           <DataTable t={{ title: "", columns: ["Mistake", "Do this instead"], rows: L.mistakes.map((m) => [m.mistake, m.fix]) }} />
         </Sec>
       )}
-      {L.failure_mode && !L.mistakes?.length && <Sec title="Common mistake"><p className="rounded-xl border-l-4 border-st-developing bg-st-developing/10 p-4">{L.failure_mode}</p></Sec>}
-      {L.industry_task && <Sec title="Industry task">{L.industry_task}</Sec>}
-      {!!L.hints?.length && <Sec title="Hints"><ol className="list-decimal pl-5">{L.hints.map((h) => <li key={h}>{h}</li>)}</ol></Sec>}
-      {L.independent_application && <Sec title="Try it yourself"><p className="rounded-xl border-2 border-dashed border-teal/40 p-4">{L.independent_application}</p></Sec>}
-      {L.solution && <details className="mt-3 rounded-xl border border-line p-3"><summary className="cursor-pointer font-semibold">Show solution</summary><p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">{L.solution}</p></details>}
-      {!!L.recap?.length && <Sec title="Remember"><ul className="space-y-1.5">{L.recap.map((r) => <li key={r} className="flex gap-2"><span aria-hidden="true" className="text-teal">✓</span>{r}</li>)}</ul></Sec>}
-      {L.written_by && <p className="mt-8 text-xs text-muted">{L.written_by}. Review before students see it.</p>}
+      {L.failure_mode && !L.mistakes?.length && <Sec title="Common mistake"><p className="rounded-xl border-l-4 border-st-developing bg-st-developing/10 p-4"><M t={L.failure_mode} /></p></Sec>}
+      {L.industry_task && <Sec title="Industry task"><M t={L.industry_task} /></Sec>}
+      {!!L.hints?.length && <Sec title="Hints"><ol className="list-decimal pl-5">{L.hints.map((h) => <li key={h}><M t={h} /></li>)}</ol></Sec>}
+      {L.independent_application && <Sec title="Try it yourself"><p className="rounded-xl border-2 border-dashed border-teal/40 p-4"><M t={L.independent_application} /></p></Sec>}
+      {L.solution && <details className="mt-3 rounded-xl border border-line p-3"><summary className="cursor-pointer font-semibold">Show solution</summary><p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed"><M t={L.solution} /></p></details>}
+      {!!L.recap?.length && <Sec title="Remember"><ul className="space-y-1.5">{L.recap.map((r) => <li key={r} className="flex gap-2"><span aria-hidden="true" className="text-teal">✓</span><M t={r} /></li>)}</ul></Sec>}
+      {L.written_by && <p className="mt-8 text-xs text-muted">{L.written_by}.</p>}
       {!!L.source_refs?.length && <p className="mt-2 border-t border-line pt-3 text-xs text-muted">Sources: {L.source_refs.map((r) => `${r.source}${r.page ? ` p.${r.page}` : ""}`).join("; ")}</p>}
     </article>
   );

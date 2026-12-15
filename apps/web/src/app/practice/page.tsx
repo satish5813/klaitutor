@@ -5,6 +5,7 @@ import { Suspense, useState } from "react";
 import type { Suggestion } from "@/components/help-dialog";
 import { PracticePanel } from "@/components/practice-panel";
 import { StudentShell } from "@/components/shell";
+import type { SyllabusMapT } from "@/components/syllabus-map";
 import { Badge, Button, Card, Dialog, Empty, ErrorState, inputCls, Loading, PageHeader } from "@/components/ui";
 import { ApiErr, call } from "@/lib/api";
 import { useQuery } from "@/lib/hooks";
@@ -60,6 +61,48 @@ function Row({ it, name, onStart, busy }: { it: Item; name: (n: string) => strin
   );
 }
 
+/** Every syllabus topic with its notes, the notes of what it needs first, pyramid practice and the topic exam. */
+function Topics({ o }: { o: string }) {
+  const q = useQuery(`syllabus-map:${o}`, () => call<SyllabusMapT>("GET", `/api/v1/offerings/${o}/syllabus-map`));
+  if (!q.data?.cos.length) return null;
+  const d = q.data;
+  const btn = "inline-flex min-h-9 items-center whitespace-nowrap rounded-lg px-3 text-sm font-semibold";
+  return (
+    <Card aria-label="Topic by topic">
+      <h2 className="font-bold">Topic by topic</h2>
+      <p className="text-xs text-muted">For each topic: read its notes and the notes of what it needs first, then practise (Easy → Medium → Hard, with a report where you stop), then take the topic exam.</p>
+      <div className="mt-3 space-y-2">
+        {d.cos.map((co, k) => {
+          const weeks = d.modules.filter((m) => m.cos.includes(co.code)).flatMap((m) => m.weeks).filter((w) => w.topics.some((t) => t.kind === "concept"));
+          if (!weeks.length) return null;
+          return (
+            <details key={co.code} open={k === 0} className="rounded-xl border border-line">
+              <summary className="cursor-pointer px-3 py-2"><b>{co.code}</b> <span className="text-sm text-muted">{co.text}</span></summary>
+              <div className="overflow-x-auto border-t border-line">
+                <table className="w-full border-collapse text-sm">
+                  <thead className="bg-canvas text-left"><tr>{["Week", "Topic", "Know first (notes)", "Learn", "Test"].map((h) => <th key={h} scope="col" className="px-3 py-2 font-semibold">{h}</th>)}</tr></thead>
+                  <tbody>{weeks.flatMap((w) => w.topics.filter((t) => t.kind === "concept").map((t) => (
+                    <tr key={t.id} className="border-t border-line align-top">
+                      <td className="px-3 py-2 text-muted">{w.id.replace(/^WK/, "")}</td>
+                      <td className="px-3 py-2 font-semibold">{t.name}</td>
+                      <td className="px-3 py-2">{t.direct.length ? <ul className="flex flex-wrap gap-1">{t.direct.map((p) => (
+                        <li key={p.id}><Link href={`/study/${o}/lesson/${encodeURIComponent(p.id)}`} className="inline-block rounded-full border border-teal/50 bg-white px-2 py-0.5 text-xs hover:bg-teal-soft">{d.names[p.id] ?? p.id}</Link></li>))}</ul>
+                        : <span className="text-xs text-muted">Nothing needed first</span>}</td>
+                      <td className="px-3 py-2"><Link href={`/study/${o}/lesson/${encodeURIComponent(t.id)}`} className={`${btn} border border-line bg-white hover:border-teal`}>Notes</Link></td>
+                      <td className="px-3 py-2"><div className="flex flex-wrap gap-1.5">
+                        <Link href={`/practice?offering=${o}&node=${encodeURIComponent(t.id)}`} className={`${btn} bg-teal text-white hover:bg-teal-strong`}>Practise</Link>
+                        <Link href={`/ladder?offering=${o}&node=${encodeURIComponent(t.id)}`} className={`${btn} border border-line bg-white hover:border-teal`}>Topic exam</Link></div></td>
+                    </tr>)))}</tbody>
+                </table>
+              </div>
+            </details>
+          );
+        })}
+      </div>
+    </Card>
+  );
+}
+
 function Course({ o, node }: { o: string; node: string | null }) {
   const router = useRouter();
   const list = useQuery(`assess:${o}`, () => call<List>("GET", `/api/v1/offerings/${o}/assessments`));
@@ -87,13 +130,14 @@ function Course({ o, node }: { o: string; node: string | null }) {
       {node && (
         <Card aria-label={`Practise ${name(node)}`}>
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">Practise: {name(node)}</h2>
-            <Link className="text-sm text-teal underline" href={`/study/${o}?node=${node}`}>Back to the map</Link></div>
+            <Link className="text-sm text-teal underline" href={`/practice?offering=${o}`}>All topics</Link></div>
           <PracticePanel offering={o} node={node} onSuggest={setSuggest} />
           {suggest && <p className="mt-3 rounded-lg bg-canvas p-3 text-sm">{suggest.reason} <Link className="font-semibold text-teal underline" href={`/study/${o}/lesson/${node}?format=lesson`}>
             {suggest.primary ? `Try: ${suggest.primary.title}` : "Open the lesson"}</Link></p>}
         </Card>
       )}
       {err && <ErrorState error={err} />}
+      {!node && <Topics o={o} />}
       <Card aria-label="Practice sets">
         <h2 className="font-bold">Practice sets and micro-checks</h2>
         <p className="text-xs text-muted">Unlimited tries. A wrong answer is a chance to learn: you see worked solutions after each set. Nothing here counts towards marks.</p>

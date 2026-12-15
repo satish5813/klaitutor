@@ -9,13 +9,15 @@ import { Badge, Button, Dialog, ErrorState, Loading } from "./ui";
 import { ApiErr, call } from "@/lib/api";
 import { useQuery } from "@/lib/hooks";
 import { buildPptx, type Deck, type El } from "@/lib/slides";
+import { M } from "@/components/math";
+import { AddVideo, type Video, VideoList } from "./videos";
 
 type PartKey = "notes" | "slides" | "mindmap" | "quiz";
 type PartState = "ready" | "check" | "approved" | "outline" | "writing" | "missing";
 export type Topic = { id: string; name: string; kind: string; group: string; btl: number | null; co: string | null; questions: number; parts: Record<PartKey, PartState>; done: number };
 export type Board = { topics: Topic[]; total: number; done: number; percent: number; count: Record<PartKey, number>; writing: string[]; autopilot?: AutoRun | null };
 type Part = { id: string; status: string; origin: string; content: Record<string, unknown> } | null;
-type Detail = { id: string; name: string; btl: number | null; co: string | null; notes: Part; mindmap: Part; deck: Part; slide_id: string | null;
+type Detail = { id: string; name: string; btl: number | null; co: string | null; notes: Part; mindmap: Part; deck: Part; slide_id: string | null; version_status: string; videos: Video[];
   slides: { id: string; n: number; title: string; elements: El[]; notes: string; status: string }[];
   quiz: { id: string; type: string; stem: { text: string; options?: string[] }; key: unknown; solution?: string; status: string; difficulty: number;
     stage?: "easy" | "medium" | "hard"; btl?: number; why_wrong?: Record<string, string>; needs?: { node: string; name: string }[] }[] };
@@ -157,7 +159,7 @@ export function TopicBoard({ versionId, only, title = "Course material" }: { ver
   );
 }
 
-const TABS = [["notes", "Notes"], ["slides", "Slides"], ["mindmap", "Mind map"], ["cards", "Flashcards"], ["quiz", "Quiz"]] as const;
+const TABS = [["notes", "Notes"], ["slides", "Slides"], ["mindmap", "Mind map"], ["cards", "Flashcards"], ["quiz", "Quiz"], ["videos", "Videos"]] as const;
 
 function Missing({ part }: { part: Part }) {
   return (
@@ -168,7 +170,7 @@ function Missing({ part }: { part: Part }) {
   );
 }
 
-/** One topic's material in a popup: notes, slides (with PPTX download), mind map, flashcards and quiz. */
+/** One topic's material in a popup: notes, slides (with PPTX download), mind map, flashcards, quiz and faculty videos. */
 function TopicDialog({ versionId, nodeId, onClose }: { versionId: string; nodeId: string; onClose: () => void }) {
   const q = useQuery(`topic:${versionId}:${nodeId}`, () => call<Detail>("GET", `/api/v1/versions/${versionId}/topics/${encodeURIComponent(nodeId)}`));
   const [tab, setTab] = useState<(typeof TABS)[number][0]>("notes");
@@ -192,6 +194,13 @@ function TopicDialog({ versionId, nodeId, onClose }: { versionId: string; nodeId
           {tab === "mindmap" && (d.mindmap?.content && Array.isArray(d.mindmap.content.branches) && d.mindmap.content.branches.length
             ? <><Status part={d.mindmap} /><MindMap content={toMind(d)} /></> : <Missing part={d.mindmap} />)}
           {tab === "cards" && (d.notes?.content && d.notes.origin !== "template" ? <Cards lesson={d.notes.content as Lesson} name={d.name} /> : <Missing part={d.notes} />)}
+          {tab === "videos" && (
+            <div className="space-y-4">
+              {d.videos.length ? <VideoList videos={d.videos} staff /> : <p className="rounded-xl border border-dashed border-line bg-canvas p-6 text-center text-muted">No videos yet. Faculty attach the videos they recommend for this topic.</p>}
+              {d.version_status === "draft" ? <AddVideo versionId={versionId} nodeId={nodeId} onAdded={q.reload} />
+                : <p className="text-sm text-muted">This release is published and frozen. To attach videos, choose &quot;New draft version&quot; on the course page, then come back to this topic.</p>}
+            </div>
+          )}
           {tab === "quiz" && (d.quiz.length ? <Quiz items={d.quiz} versionId={versionId} nodeId={nodeId} /> : <div className="rounded-xl border border-dashed border-line bg-canvas p-8 text-center text-muted">No questions yet. They are drafted after the notes.</div>)}
         </div>
       )}
@@ -304,7 +313,7 @@ function Quiz({ items, versionId, nodeId }: { items: Detail["quiz"]; versionId: 
                 return (
                   <li key={it.id} className={`rounded-2xl border bg-surface p-4 ${ok === true ? "border-teal" : ok === false ? "border-st-developing" : "border-line"}`}>
                     <div className="flex flex-wrap items-start justify-between gap-2">
-                      <p className="font-semibold">{n}. {it.stem.text}</p>
+                      <p className="font-semibold">{n}. <M t={it.stem.text} /></p>
                       <span className="flex gap-1.5 text-xs">{it.btl && <span className="rounded-md bg-canvas px-2 py-0.5">Level {it.btl}</span>}
                         <Badge tone={it.status === "approved" ? "teal" : "lavender"}>{it.status === "approved" ? "Approved" : "Draft"}</Badge></span>
                     </div>
@@ -315,7 +324,7 @@ function Quiz({ items, versionId, nodeId }: { items: Detail["quiz"]; versionId: 
                         return (
                           <label key={j} className={`flex cursor-pointer items-start gap-2 rounded-xl border px-3 py-2 text-sm ${isKey ? "border-teal bg-teal-soft font-semibold" : wrongPick ? "border-st-developing bg-st-developing/10" : mine === j ? "border-ink" : "border-line hover:border-teal"}`}>
                             <input type="radio" name={it.id} className="mt-0.5" checked={mine === j} onChange={() => setPicked({ ...picked, [it.id]: j })} />
-                            <span><b className="mr-1">{String.fromCharCode(65 + j)}.</b>{o}
+                            <span><b className="mr-1">{String.fromCharCode(65 + j)}.</b><M t={o} />
                               {wrongPick && it.why_wrong?.[String(j)] && <span className="mt-1 block font-normal text-st-developing">{it.why_wrong[String(j)]}</span>}</span>
                           </label>
                         );

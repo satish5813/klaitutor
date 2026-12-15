@@ -22,12 +22,17 @@ function Matrix({ versionId }: { versionId: string }) {
   const q = useQuery(`map:${versionId}`, () => call<M>("GET", `/api/v1/versions/${versionId}/mappings`));
   const [err, setErr] = useState<ApiErr>();
   const [coText, setCoText] = useState<Record<string, string>>({});
+  const [src, setSrc] = useState("");
   if (q.loading) return <Loading />;
   if (q.error || !q.data) return <ErrorState error={q.error} onRetry={q.reload} />;
   const m = q.data;
   const draft = m.version.status === "draft";
   const put = async (body: unknown) => { setErr(undefined); try { await call("PUT", `/api/v1/versions/${versionId}/mappings`, body); q.reload(); } catch (x) { setErr(x as ApiErr); } };
   const link = (co: string, po: string) => m.links.find((l) => l.co === co && l.po === po);
+  const admin = draft && hasRole(me, "admin");
+  const pending = m.pos.filter((p) => !p.official);
+  const confirm = (ps: M["pos"]) => put({ outcomes: ps.map((p) => ({ kind: p.kind, code: p.code, text: p.text, official: true, source: src.trim() })) });
+  const waiting = m.links.filter((l) => !l.approved);
   return (
     <div className="flex flex-col gap-4">
       {m.version.is_demo && <p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm">Demo release: proposed mapping only. Official PO/PSO codes are never inferred — they must be entered from a cited institutional document.</p>}
@@ -54,8 +59,21 @@ function Matrix({ versionId }: { versionId: string }) {
         <Card>
           <h2 className="font-bold">Programme outcomes</h2>
           {!m.pos.length && <p className="mt-2 text-sm text-muted">No PO/PSO codes entered. Add them from the institution&apos;s approved document.</p>}
-          <ul className="mt-2 space-y-1 text-sm">{m.pos.map((p) => <li key={p.code}><span className="font-mono font-bold">{p.code}</span> {p.text} {p.official ? <Badge tone="teal">official · {p.source}</Badge> : <Badge tone="warn">unconfirmed</Badge>}</li>)}</ul>
-          {draft && hasRole(me, "admin") && (
+          {admin && pending.length > 0 && (
+            <div className="mt-3 rounded-xl border border-line bg-canvas p-3 text-sm">
+              <Field id="confirm-src" label="Source document and page" hint="The department document these codes are checked against, for example: MBA curriculum book 2024, p. 5">
+                <input id="confirm-src" className={inputCls} value={src} onChange={(e) => setSrc(e.target.value)} /></Field>
+              <p className="mt-2 text-muted">Confirm a code only after checking its statement against that document.</p>
+              <Button className="mt-2" size="sm" disabled={!src.trim()} onClick={() => confirm(pending)}>Confirm all {pending.length} as official</Button>
+            </div>
+          )}
+          <ul className="mt-2 space-y-2 text-sm">{m.pos.map((p) => (
+            <li key={p.code} className="flex flex-wrap items-start gap-2">
+              <div className="min-w-0 flex-1"><span className="font-mono font-bold">{p.code}</span> {p.text}{" "}
+                {p.official ? <Badge tone="teal">official · {p.source}</Badge> : <><Badge tone="warn">unconfirmed</Badge>{p.source && <span className="block text-xs text-muted">{p.source}</span>}</>}</div>
+              {admin && !p.official && <Button size="sm" disabled={!src.trim()} title={src.trim() ? undefined : "Enter the source document first"} onClick={() => confirm([p])}>Confirm</Button>}
+            </li>))}</ul>
+          {admin && (
             <form className="mt-3 grid gap-2 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); void put({ outcomes: [{ kind: f.get("kind"), code: f.get("code"), text: f.get("text"), official: f.get("official") === "on", source: f.get("source") }] }); }}>
               <Field id="pkind" label="Kind"><select id="pkind" name="kind" className={inputCls}><option>PO</option><option>PSO</option></select></Field>
               <Field id="pcode" label="Code"><input id="pcode" name="code" required className={inputCls} /></Field>
@@ -69,7 +87,11 @@ function Matrix({ versionId }: { versionId: string }) {
       </div>
       {!!m.pos.length && (
         <Card>
-          <h2 className="font-bold">CO → PO links</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-bold">CO → PO links</h2>
+            {draft && waiting.length > 0 && <Button size="sm" onClick={() => put({ links: waiting.map((l) => ({ ...l, approved: true })) })}>Approve all {waiting.length} links</Button>}
+          </div>
+          {draft && waiting.length > 0 && <p className="mt-1 text-sm text-muted">Check each strength (1 low, 2 medium, 3 high) before approving.</p>}
           <div className="mt-2 overflow-x-auto">
             <table className="text-sm"><thead><tr><th className="p-2 text-left">CO</th>{m.pos.map((p) => <th key={p.code} className="p-2">{p.code}</th>)}</tr></thead>
               <tbody>{m.cos.map((c) => (

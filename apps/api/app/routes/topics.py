@@ -12,6 +12,7 @@ from app.db import get_db
 from app.errors import not_found
 from app.models import Asset, Build, Item, Job, KnowledgeNode
 from app.routes.courses import load_version
+from app.routes.material import video_out
 from app.routes.studio import _deck_rows, _media
 from app.security import Principal, require_staff
 
@@ -103,7 +104,9 @@ def topic_detail(version_id: uuid.UUID, node_id: str, db: Session = Depends(get_
                              key=lambda i: (i.difficulty, i.external_id))]
     return {"id": n.external_id, "name": n.name, "kind": n.kind, "btl": (n.attrs or {}).get("btl"), "co": (n.attrs or {}).get("co"),
             "notes": part("lesson"), "mindmap": part("mindmap"), "deck": part("slide_deck") or part("slide"), "slides": deck,
-            "slide_id": deck[0]["id"] if deck else None, "quiz": items}
+            "slide_id": deck[0]["id"] if deck else None, "quiz": items, "version_status": v.status,
+            "videos": [video_out(x) for x in db.scalars(select(Asset).where(Asset.version_id == v.id, Asset.node_id == node_id, Asset.kind == "video",
+                                                                             Asset.status != "rejected").order_by(Asset.updated_at))]}
 
 
 class QuizCheckIn(BaseModel):

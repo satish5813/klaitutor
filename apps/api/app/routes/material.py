@@ -6,10 +6,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app import assets, verify
+from app import assets, verify, videos
 from app.db import get_db
 from app.errors import ApiError, forbidden, not_found
-from app.models import Asset, Enrollment, Offering
+from app.models import Asset, Enrollment, KnowledgeNode, Offering
 from app.routes.courses import load_version
 from app.routes.generation import load_asset
 from app.security import Principal, audit, current_principal, require_staff
@@ -46,7 +46,8 @@ def list_assets(version_id: uuid.UUID, kind: str | None = None, node: str | None
     for col, val in ((Asset.kind, kind), (Asset.node_id, node), (Asset.language, language)):
         if val:
             q = q.where(col == val)
-    return [assets.out(a, with_content=False) | {"title": a.content.get("title", "")} for a in db.scalars(q.order_by(Asset.node_id, Asset.key))]
+    rows = db.scalars(q.order_by(Asset.status == "rejected", Asset.node_id, Asset.key))
+    return [assets.out(a, with_content=False) | {"title": a.content.get("title", "")} for a in rows]
 
 
 @router.get("/lessons/{asset_id}")
@@ -98,6 +99,45 @@ def create_asset(version_id: uuid.UUID, body: AssetIn, request: Request, db: Ses
     audit(db, request, p, "asset.create", "asset", a.id, key=key)
     db.commit()
     return assets.out(a)
+
+
+class VideoIn(BaseModel):
+    title: str = Field(min_length=3, max_length=200)
+    url: str = Field(min_length=10, max_length=500)
+    start: int | None = Field(default=None, ge=0, le=36000)
+    end: int | None = Field(default=None, gt=0, le=36000)
+    note: str = Field(default="", max_length=500)
+
+
+def video_out(a: Asset) -> dict:
+    return {"id": str(a.id), "status": a.status} | {k: a.content.get(k) for k in ("title", "url", "start", "end", "note", "provider", "embed")}
+
+
+@router.post("/versions/{version_id}/topics/{node_id}/videos", status_code=201)
+def add_video(version_id: uuid.UUID, node_id: str, body: VideoIn, request: Request, db: Session = Depends(get_db),
+              p: Principal = Depends(require_staff)):
+    """Faculty attach a video they recommend for a topic. It is a draft until accepted in Review & release, like any material."""
+    if not p.any_role("admin", "coordinator", "faculty"):
+        raise forbidden()
+    v = load_version(db, p, version_id)
+    if v.status != "draft":
+        raise ApiError(409, "version_frozen", "Published releases are frozen. Create a new draft version to add videos.")
+    if not db.scalar(select(KnowledgeNode.id).where(KnowledgeNode.version_id == v.id, KnowledgeNode.external_id == node_id)):
+        raise not_found("topic")
+    try:
+        media = videos.parse(body.url, body.start, body.end)
+    except ValueError as e:
+        raise ApiError(422, "invalid_video", str(e)) from e
+    same = db.scalars(select(Asset).where(Asset.version_id == v.id, Asset.node_id == node_id, Asset.kind == "video", Asset.status != "rejected"))
+    if any(s.content.get("url") == body.url.strip() for s in same):
+        raise ApiError(409, "duplicate_video", "This video is already attached to this topic")
+    content = {"title": body.title.strip(), "url": body.url.strip(), "note": body.note.strip(), "added_by": p.user.display_name} | media
+    a, _ = assets.save(db, v, f"video:{node_id}:{uuid.uuid4().hex[:8]}", node_id=node_id, kind="video", content=content, origin="manual",
+                       status="draft", user_id=p.id, note="video link added")
+    a.rights = "link"
+    audit(db, request, p, "asset.video_add", "asset", a.id, node=node_id, provider=media["provider"])
+    db.commit()
+    return video_out(a)
 
 
 @router.post("/assets/{asset_id}/verify")

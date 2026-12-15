@@ -1,4 +1,4 @@
-"""Topic material from the course page itself: sections parsed in order, notes/slides/questions saved with no model, LaTeX made readable."""
+"""Topic material from the course page itself: sections parsed in order, notes/slides/questions saved with no model, LaTeX kept for the browser to typeset."""
 from sqlalchemy import select
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -37,7 +37,7 @@ PAGE = """<html><body>
 </body></html>"""
 
 
-def test_parse_keeps_blocks_in_order_and_makes_formulas_readable():
+def test_parse_keeps_blocks_in_order_and_keeps_latex_for_typesetting():
     page = coursepage.parse(PAGE)
     s = page["sections"]["1.1 Driver decomposition"]
     assert s["big_idea"].startswith("Growth rates") and s["analogy"].startswith("Compound interest")
@@ -45,9 +45,11 @@ def test_parse_keeps_blocks_in_order_and_makes_formulas_readable():
     assert s["ask"] == ["Which driver moved?"]
     kinds = [b["kind"] for b in s["blocks"]]
     assert kinds == ["p", "formula", "code", "worked"]
-    assert s["blocks"][0]["text"] == "For revenue R = C × A the logs add:" and s["blocks"][1]["text"] == "ln R₁/R₀ = ln C₁/C₀ + ln A₁/A₀"
+    assert s["blocks"][0]["text"] == "For revenue \\(R = C \\times A\\) the logs add:"
+    assert s["blocks"][1]["text"] == "\\[\\ln\\frac{R_1}{R_0} = \\ln\\frac{C_1}{C_0} + \\ln\\frac{A_1}{A_0}\\]"
     assert s["blocks"][2]["code"] == "print(1 < 2)" and s["blocks"][2]["flow"] == ["Compare", "Print"] and s["blocks"][2]["output"] == "True"
-    assert s["checks"] == [{"stem": "Customers +20%, AOV +10%. Revenue growth?", "options": ["30%", "32%"], "answer": 1, "why": "1.2 × 1.1 = 1.32."}]
+    quick = {"stem": "Customers +20%, AOV +10%. Revenue growth?", "options": ["30%", "32%"], "answer": 1, "media": [], "why": "1.2 × 1.1 = 1.32."}
+    assert s["checks"] == [quick]
     assert page["outcomes"][1][0] == {"text": "Decompose revenue growth into drivers with logarithms", "co": "CO1", "btl": 3}
     cc = page["checks"][0]
     assert cc["btl"] == 4 and cc["hints"] == ["Which branches are identity terms?"] and [r[0] for r in cc["rubric"]["rows"]] == ["Critique", "Rebuilt tree"]
@@ -77,3 +79,45 @@ def test_load_saves_notes_slides_and_questions_without_a_model(db):
     assert len(deck) >= 4 and all(x.origin == "course_page" for x in deck)
     mm = db.scalar(select(Asset).where(Asset.version_id == v.id, Asset.key == f"mindmap:{a.external_id}:standard:en"))
     assert mm.content["branches"][0]["label"] == "What it is"
+
+
+def test_reviewer_accepts_course_page_drafts_together_but_not_ai_drafts(db):
+    from app.models import ReviewComment, Tenant
+    from tests import factory as f
+    from tests.conftest import as_user
+
+    o, v, stu = world(db)
+    a = next(iter(db.scalars(select(KnowledgeNode).where(KnowledgeNode.version_id == v.id, KnowledgeNode.kind == "concept"))))
+    a.attrs = {**(a.attrs or {}), "sections": ["1.1 Driver decomposition"], "co": "CO1"}
+    flag_modified(a, "attrs")
+    v.status = "draft"
+    coursepage.load(db, v, PAGE, "course page.html")
+    ai = Asset(tenant_id=v.tenant_id, version_id=v.id, key="lesson:AIX:standard:en", kind="lesson", node_id=a.external_id, language="en",
+               level="standard", status="draft", origin="ai", content={"what": "x", "target": "y"})
+    db.add(ai)
+    f.user(db, db.get(Tenant, v.tenant_id), "rev@a.example.org", "faculty")
+    db.commit()
+    url = f"/api/v1/versions/{v.id}/review/accept-course-page"
+    assert as_user("stu@a.example.org").post(url, json={"what": "material"}).status_code in (403, 404)
+    rev = as_user("rev@a.example.org")
+    r = rev.post(url, json={"what": "material"})
+    assert r.status_code == 200, r.text
+    mat = list(db.scalars(select(Asset).where(Asset.version_id == v.id, Asset.origin == "course_page", Asset.kind.in_(("lesson", "slide", "mindmap")))))
+    db.expire_all()
+    assert r.json()["accepted"] >= 6 and all(db.get(Asset, x.id).status == "approved" for x in mat)
+    assert db.get(Asset, ai.id).status == "draft"  # AI drafts are never accepted in bulk
+    q = rev.post(url, json={"what": "questions"}).json()
+    cp = db.scalars(select(Item).where(Item.external_id.startswith("CP-"), Item.version_id == v.id))
+    assert q["accepted"] == 2 and all(i.status == "approved" for i in cp)
+    assert db.scalar(select(ReviewComment).where(ReviewComment.target_id == mat[0].id)).decision == "accept"
+
+
+def test_drawn_diagrams_are_kept_as_pictures_without_their_scripts():
+    page = coursepage.parse('<div class="concept"><h2 data-s="1.1 X">1.1 X</h2><p>See the curve.</p><figure><svg viewbox="0 0 10 10" onload="alert(1)">'
+                            '<path d="M0 0L10 10"/><text>y = x</text></svg><figcaption>Line</figcaption></figure>'
+                            '<img src="https://example.org/a.png"><img alt="Bars" src="data:image/png;base64,AAAA"></div>')
+    figs = [b for b in page["sections"]["1.1 X"]["blocks"] if b["kind"] == "figure"]
+    assert len(figs) == 2 and figs[1] == {"kind": "figure", "src": "data:image/png;base64,AAAA", "caption": "Bars"}
+    from urllib.parse import unquote
+    svg = unquote(figs[0]["src"].split(",", 1)[1])
+    assert 'viewBox="0 0 10 10"' in svg and "onload" not in svg and 'xmlns="http://www.w3.org/2000/svg"' in svg and "<path" in svg

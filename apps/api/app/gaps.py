@@ -20,7 +20,7 @@ def stage(difficulty: int | None) -> str:
     return "easy" if d <= 2 else "medium" if d == 3 else "hard"
 
 
-def report(rows: list[dict], names: dict[str, str]) -> dict:
+def report(rows: list[dict], names: dict[str, str], stopped_at: str | None = None) -> dict:
     """rows: one per question asked, {difficulty, correct (first answer: True, False or None), needs: [node ids]}."""
     stages = []
     for s in STAGES:
@@ -43,7 +43,10 @@ def report(rows: list[dict], names: dict[str, str]) -> dict:
         verdict = "practice"
     else:
         verdict = "ready"
-    return {"policy": POLICY, "stages": stages, "gaps": gaps, "verdict": verdict, "message": MESSAGES[verdict]}
+    msg = MESSAGES[verdict]
+    if stopped_at:
+        msg = f"Stopped at the {stopped_at} questions: fewer than two thirds right. " + msg
+    return {"policy": POLICY, "stages": stages, "gaps": gaps, "verdict": verdict, "message": msg, "stopped_at": stopped_at}
 
 
 if __name__ == "__main__":  # smallest check of the rules

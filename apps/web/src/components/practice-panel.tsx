@@ -29,7 +29,8 @@ export function PracticePanel({ offering, node, onSuggest }: { offering: string;
     <Card>
       {!att ? (
         <div>
-          <p>Answer a few practice questions on your own. A wrong answer gets a hint, not the answer. Nothing here counts towards marks.</p>
+          <p>Questions go up a pyramid: <b>Easy</b> first, then <b>Medium</b>, then <b>Hard</b> (theory and written answers). Each step needs two thirds right;
+            if a step falls short you stop there and get a report of what to revise. A wrong answer gets a hint, not the answer. Nothing here counts towards marks.</p>
           {gap && <p className="mt-2 rounded-lg bg-canvas p-2 text-sm">{err!.message}</p>}
           {err && !gap && <ErrorState error={err} />}
           <div className="mt-3 flex flex-wrap gap-2"><Button variant="primary" disabled={busy} onClick={() => start(false)}>Start</Button>
@@ -50,12 +51,15 @@ export function PracticePanel({ offering, node, onSuggest }: { offering: string;
               {fb.suggest && <Button size="sm" className="mt-2" onClick={() => onSuggest({ ...fb.suggest!, hold: false })}>See another way in</Button>}
             </div>
           )}
-          {att.question?.stage && <p className="text-sm font-semibold text-muted">{({ easy: "Easy", medium: "Medium", hard: "Hard" } as const)[att.question.stage]} question</p>}
+          {att.question?.stage && <ol aria-label="Pyramid" className="flex gap-1 text-xs font-semibold">{(["easy", "medium", "hard"] as const).map((s, i, all) => {
+            const at = all.indexOf(att.question!.stage!);
+            return <li key={s} className={`rounded-full px-3 py-1 ${i === at ? "bg-teal text-white" : i < at ? "bg-teal-soft text-teal-strong" : "bg-canvas text-muted"}`}>{i < at ? "✓ " : ""}{({ easy: "Easy", medium: "Medium", hard: "Hard" } as const)[s]}</li>;
+          })}</ol>}
           {att.question ? <Question key={`${att.question.id}:${fb?.hint ?? ""}`} q={att.question} busy={busy} submitLabel="Check my answer"
             onSubmit={(a) => run(() => call<Att>("POST", `/api/v1/attempts/${att.id}/responses`, { item_id: att.question!.id, answer: a }))} />
-            : <p>No more questions for now.</p>}
+            : <p className="rounded-lg bg-canvas p-3">That is the end of this topic&rsquo;s questions. Press <b>See my report</b> to see how each step went and what to revise.</p>}
           {err && <ErrorState error={err} />}
-          <Button variant="ghost" disabled={busy} onClick={() => run(async () => { const a = await call<Att>("POST", `/api/v1/attempts/${att.id}/finish`); await call("POST", `/api/v1/attempts/${att.id}/evaluate`); return a; })}>Finish</Button>
+          <Button variant={att.question ? "ghost" : "primary"} disabled={busy} onClick={() => run(async () => { const a = await call<Att>("POST", `/api/v1/attempts/${att.id}/finish`); await call("POST", `/api/v1/attempts/${att.id}/evaluate`); return a; })}>{att.question ? "Finish" : "See my report"}</Button>
         </div>
       )}
     </Card>

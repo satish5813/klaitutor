@@ -228,8 +228,11 @@ def finish(attempt_id: uuid.UUID, db: Session = Depends(get_db), p: Principal = 
             st["proctor"]["capturing"] = False
         result = ladder.evaluate(db, a)
     elif a.kind == "practice":  # mastery is decided by POST /attempts/{id}/evaluate
-        result = {"answered": len(responses), "correct": sum(bool(r.correct) for r in responses), "return_to": st.get("return_to")}
-        result["report"] = practice_report(db, a.version_id, responses)
+        first: dict = {}
+        for r in sorted(responses, key=lambda r: r.created_at):
+            first.setdefault(r.item_id, r.correct)  # questions, not tries: a hinted retry does not count twice
+        result = {"answered": len(first), "correct": sum(c is True for c in first.values()), "return_to": st.get("return_to")}
+        result["report"] = practice_report(db, a.version_id, responses, st.get("node"), st.get("stopped_at"))
     else:
         result = diagnostic.outcome(db, st, a.version_id, diagnostic.names_for(db, a.version_id))
         result["decisions"] = [str(d.id) for d in rules.apply_diagnostic(db, a, responses, result)]
@@ -242,25 +245,43 @@ def finish(attempt_id: uuid.UUID, db: Session = Depends(get_db), p: Principal = 
 
 
 # ---------------------------------------------------------------- practice (single concept; sets and tests arrive in step 20)
-def practice_report(db: Session, vid, responses: list[Response]) -> dict:
-    """Staged report from the first answer to each question (gaps-v1). A study suggestion, not a mastery decision."""
+def practice_report(db: Session, vid, responses: list[Response], node: str | None = None, stopped_at: str | None = None) -> dict:
+    """Staged report from the first answer to each question (gaps-v1). A study suggestion, not a mastery decision. A question that names
+    no prerequisites of its own points to the topic's direct prerequisites."""
     first: dict = {}
     for r in sorted(responses, key=lambda r: r.created_at):
         first.setdefault(r.item_id, r.correct)
     items = {i.id: i for i in db.scalars(select(Item).where(Item.id.in_(list(first))))} if first else {}
-    rows = [{"difficulty": items[k].difficulty, "correct": c, "needs": (items[k].scoring or {}).get("needs") or []} for k, c in first.items() if k in items]
-    return gaps.report(rows, diagnostic.names_for(db, vid))
+    pre = sorted(diagnostic.graph.prerequisites(diagnostic.edges(db, vid), node)) if node else []
+    rows = [{"difficulty": items[k].difficulty, "correct": c, "needs": (items[k].scoring or {}).get("needs") or pre} for k, c in first.items() if k in items]
+    return gaps.report(rows, diagnostic.names_for(db, vid), stopped_at)
+
+
+PER_STAGE = 4  # ponytail: fixed questions per stage; make it a course setting if faculty ask
 
 
 def _next_practice(db: Session, st: dict, user_id, vid, seed: str) -> dict:
+    """Pyramid order: easy, then medium, then hard, at most PER_STAGE each. A stage whose marked first answers are under two thirds right
+    stops the practice there, so the report shows where it broke down."""
     seen = {str(i) for i in db.scalars(select(Response.item_id).where(Response.user_id == user_id, Response.version_id == vid))}
-    items = [i for i in db.scalars(select(Item).where(Item.version_id == vid, Item.status == "approved", Item.knowledge_ids.contains([st["node"]]),
-                                                      Item.type.in_((*scoring.auto_types(), "short")), Item.mode.in_(("practice", "both"))))
-             if str(i.id) not in st["asked"]]
-    items.sort(key=lambda i: (str(i.id) in seen, i.difficulty, i.external_id))
-    st["tries"] = 0
-    st["current"] = ({"item_id": str(items[0].id), "node": st["node"], "purpose": "practice", "params": scoring.pick_params(items[0], seed)}
-                     if items else None)
+    pool = list(db.scalars(select(Item).where(Item.version_id == vid, Item.status == "approved", Item.knowledge_ids.contains([st["node"]]),
+                                              Item.type.in_((*scoring.auto_types(), "short", "case")), Item.mode.in_(("practice", "both")))))
+    stage_of = {str(i.id): gaps.stage(i.difficulty) for i in pool}
+    first: dict[str, bool | None] = {}
+    for r in db.scalars(select(Response).where(Response.attempt_id == uuid.UUID(seed)).order_by(Response.created_at)):
+        first.setdefault(str(r.item_id), r.correct)
+    st["tries"], st["current"] = 0, None
+    for s in gaps.STAGES:
+        done = [x for x in st["asked"] if stage_of.get(x) == s]
+        left = sorted((i for i in pool if stage_of[str(i.id)] == s and str(i.id) not in st["asked"]), key=lambda i: (str(i.id) in seen, i.external_id))
+        if left and len(done) < PER_STAGE:
+            st["stage"] = s
+            st["current"] = {"item_id": str(left[0].id), "node": st["node"], "purpose": "practice", "params": scoring.pick_params(left[0], seed)}
+            return st
+        marked = [first[x] for x in done if first.get(x) is not None]
+        if marked and sum(marked) * 3 < len(marked) * 2:
+            st["stopped_at"] = s
+            return st
     return st
 
 

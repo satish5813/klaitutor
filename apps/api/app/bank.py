@@ -43,6 +43,8 @@ def validate_item(it: dict, rubric_ids: set[str], disabled_types: set[str] = fro
         bad("invalid_mode", "mode must be practice, controlled or both")
     if extra := set(stem) - STEM_FIELDS:
         bad("leaked_answer", f"student stem carries non-stem fields: {sorted(extra)}")
+    if any(not str((m or {}).get("src", "")).startswith("data:image/") for m in stem.get("media") or []):
+        bad("unsafe_media", "question pictures must be embedded images (data:image/...)")
     opts = stem.get("options")
     if typ in ("mcq", "multi"):
         if not isinstance(opts, list) or len(opts) < 2:

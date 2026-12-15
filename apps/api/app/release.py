@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import bank, outcomes
-from app.models import Asset, AssetVersion, Blueprint, CourseVersion, Enrollment, Item, Offering, ReviewComment, Rubric, SourcePage
+from app.models import Asset, AssetVersion, Blueprint, CourseVersion, Enrollment, Item, KnowledgeNode, Offering, ReviewComment, Rubric, SourcePage
 
 PRIMARY = "en"
 
@@ -32,8 +32,12 @@ def incomplete(a: Asset) -> str | None:
 def release_check(db: Session, v: CourseVersion) -> dict:
     blockers, warnings = [], []
     assets = list(db.scalars(select(Asset).where(Asset.version_id == v.id)))
+    nodes = set(db.scalars(select(KnowledgeNode.external_id).where(KnowledgeNode.version_id == v.id)))
+    replaced = {(a.node_id, a.origin) for a in assets if a.kind == "slide" and a.status == "approved"}
     for a in assets:
         ref = {"target_type": "asset", "id": str(a.id), "ref": a.key}
+        if a.status == "rejected" and (a.node_id not in nodes or (a.kind == "slide" and any(n == a.node_id and o != a.origin for n, o in replaced))):
+            continue  # retired: its topic was removed, or its deck was replaced by approved slides from another source; learners never see it
         if required(a) and a.status != "approved":
             blockers.append({"code": f"asset_{a.status}", "detail": f"required {a.kind} is {a.status}", **ref})
         elif not required(a) and a.status in ("draft", "needs_review", "stale"):
@@ -89,7 +93,7 @@ def queue(db: Session, v: CourseVersion) -> list[dict]:
         out.append({"target_type": "item", "id": str(i.id), "ref": i.external_id, "kind": i.type, "node": ",".join(i.knowledge_ids),
                     "language": PRIMARY, "status": i.status, "origin": "model" if i.source.startswith("model") else "author", "required": False,
                     "revision": i.revision, "checks_failed": 0})
-    return sorted(out, key=lambda x: (not x["required"], x["node"], x["ref"]))
+    return sorted(out, key=lambda x: (x["status"] == "rejected", not x["required"], x["node"], x["ref"]))
 
 
 def detail(db: Session, target_type: str, obj) -> dict:

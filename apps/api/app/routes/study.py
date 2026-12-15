@@ -61,6 +61,8 @@ def node_assets(node_id: str, offering_id: uuid.UUID, language: str = "en", db: 
                    "items": [{"id": str(a.id), "n": a.content.get("n"), "title": a.content.get("title", ""), "elements": slides.layout(a.content)["elements"],
                               "notes": a.content.get("speakerNotes", ""), "tts": tts.get(a.key, a.content.get("speakerNotes", ""))} for a in deck]},
         "alternatives": [{"id": str(a.id), "method": a.method, "content": _public(a.content)} for a in alts] + _mindmap(rows, alts, language, node.name),
+        "videos": [{"id": str(a.id)} | {k: a.content.get(k) for k in ("title", "url", "start", "end", "note", "provider", "embed")}
+                   for a in sorted((a for a in rows if a.kind == "video"), key=lambda a: a.updated_at or datetime.min.replace(tzinfo=UTC))],
     }
 
 

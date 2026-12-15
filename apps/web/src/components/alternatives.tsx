@@ -4,6 +4,7 @@ import { call } from "@/lib/api";
 import type { El } from "@/lib/slides";
 import { SlideCanvas } from "./slide-canvas";
 import { Badge, Button, Card, inputCls } from "./ui";
+import { M, plain } from "@/components/math";
 
 export type Pos = Record<string, unknown>;
 type Props<C> = { content: C; pos: Pos; onPos: (p: Pos) => void };
@@ -29,7 +30,7 @@ export function useSpeech(lang: string) {
     speak(text: string) {
       if (!supported || !voice) return;
       speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
+      const u = new SpeechSynthesisUtterance(plain(text));
       u.voice = voice; u.lang = voice.lang; u.rate = rate;
       u.onend = () => setState("idle");
       speechSynthesis.speak(u); setState("speaking");
@@ -253,14 +254,14 @@ export function MindMap({ content }: { content: MindT }) {
     <figure className="rounded-2xl border border-line bg-white p-4 sm:p-6"
       aria-label={`Mind map of ${content.center}: ${content.branches.map((b) => `${b.label} (${b.children.join(", ")})`).join("; ")}`}>
       <div className="grid items-center gap-4 md:grid-cols-[minmax(9rem,14rem)_1fr]">
-        <p className="rounded-2xl bg-ink px-5 py-4 text-center text-lg font-semibold leading-snug text-white">{content.center}</p>
+        <p className="rounded-2xl bg-ink px-5 py-4 text-center text-lg font-semibold leading-snug text-white"><M t={content.center} /></p>
         <ul className="space-y-3 border-l-[3px] border-teal/50 pl-5 md:pl-6">
           {content.branches.map((b, k) => (
             <li key={b.label} className="relative">
               <span aria-hidden="true" className="absolute -left-5 top-5 h-[3px] w-5 bg-teal/50 md:-left-6 md:w-6" />
               <div className={`rounded-xl border-l-4 p-3 ${TONES[k % TONES.length]}`}>
-                <p className="font-semibold">{b.label}</p>
-                {b.children.length > 0 && <ul className="mt-1.5 space-y-1 text-sm">{b.children.map((c) => <li key={c} className="flex gap-2"><span aria-hidden="true" className="text-muted">•</span>{c}</li>)}</ul>}
+                <p className="font-semibold"><M t={b.label} /></p>
+                {b.children.length > 0 && <ul className="mt-1.5 space-y-1 text-sm">{b.children.map((c) => <li key={c} className="flex gap-2"><span aria-hidden="true" className="text-muted">•</span><M t={c} /></li>)}</ul>}
               </div>
             </li>
           ))}

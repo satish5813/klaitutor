@@ -29,10 +29,12 @@ const ADMIN_NAV: NavItem[] = [
     { href: "/admin/people", label: "People & roles", roles: OFFICE }] },
   { href: "/faculty", label: "Teaching", roles: STAFF, match: /^\/faculty/, children: [
     { href: "/faculty", label: "Faculty desk", roles: ["faculty", "coordinator", "admin"] },
+    { href: "/faculty/students", label: "Student performance", roles: STAFF },
     { href: "/faculty/grading", label: "Grading", roles: STAFF },
     { href: "/faculty/written", label: "Written answers", roles: ["faculty", "coordinator", "admin"] },
     { href: "/faculty/incidents", label: "Session reviews", roles: STAFF }] },
-  { href: "/reports/attainment", label: "Reports", roles: STAFF, match: /^\/(reports|management|admin\/costs)/, children: [
+  { href: "/reports/students", label: "Reports", roles: STAFF, match: /^\/(reports|management|admin\/costs)/, children: [
+    { href: "/reports/students", label: "Student performance", roles: STAFF },
     { href: "/reports/attainment", label: "Attainment", roles: STAFF },
     { href: "/management", label: "Management", roles: OFFICE },
     { href: "/admin/costs", label: "Costs", roles: OFFICE }] },

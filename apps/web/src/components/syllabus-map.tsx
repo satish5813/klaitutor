@@ -1,6 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { type Lesson, LessonView } from "@/components/lesson-view";
+import { useQuery } from "@/lib/hooks";
 
 export type MapTopic = { id: string; name: string; kind: string; co?: string | null; btl?: number | null; sections: string[];
   covers: { name: string; why: string }[]; direct: { id: string; why: string }[]; all: string[]; used_by: string[] };
@@ -18,7 +20,8 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** The course on one page: one column per CO, its weeks and syllabus topics as the course page states them, and the earlier-course
  * topics it builds on. Choosing a topic marks what it needs first and what it leads on to; nothing else is drawn. Prints on A3. */
-export function SyllabusMap({ data, topicHref, examHref }: { data: SyllabusMapT; topicHref?: (id: string) => string; examHref?: (id: string) => string }) {
+export function SyllabusMap({ data, topicHref, examHref, notesFor }: { data: SyllabusMapT; topicHref?: (id: string) => string; examHref?: (id: string) => string;
+  notesFor?: (id: string) => Promise<Lesson | null> }) {
   const [sel, setSel] = useState<string | null>(null);
   const topics = useMemo(() => {
     const m = new Map<string, MapTopic & { where: string }>();
@@ -48,6 +51,16 @@ export function SyllabusMap({ data, topicHref, examHref }: { data: SyllabusMapT;
     </li>
   );
   const coOf = (code: string) => data.modules.filter((m) => m.cos.includes(code));
+  const subjectOf = useMemo(() => new Map(data.earlier.flatMap((c) => c.topics.map((t) => [t.id, c.name] as const))), [data]);
+  /** Earlier-course subjects a CO's topics build on, with the parts used. */
+  const before = (code: string) => {
+    const g = new Map<string, Set<string>>();
+    for (const mod of coOf(code)) for (const w of mod.weeks) for (const t of w.topics) for (const d of t.direct) {
+      const s = subjectOf.get(d.id);
+      if (s) g.set(s, (g.get(s) ?? new Set()).add(d.id));
+    }
+    return [...g];
+  };
   const uses = (t: MapTopic) => t.used_by.length;
 
   return (
@@ -78,8 +91,8 @@ export function SyllabusMap({ data, topicHref, examHref }: { data: SyllabusMapT;
 
       <div className="no-print mb-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted" aria-label="Key">
         <span className="font-semibold text-ink">{cur ? `Showing: ${cap(cur.name)}` : "Choose any topic to see what it needs first"}</span>
-        <span className="flex items-center gap-1.5"><i className="h-3 w-5 rounded border border-teal bg-teal-soft ring-2 ring-teal" />needed first</span>
-        <span className="flex items-center gap-1.5"><i className="h-3 w-5 rounded border border-dashed border-teal bg-white" />needed earlier on</span>
+        <span className="flex items-center gap-1.5"><i className="h-3 w-5 rounded border border-teal bg-teal-soft ring-2 ring-teal" />required first</span>
+        <span className="flex items-center gap-1.5"><i className="h-3 w-5 rounded border border-dashed border-teal bg-white" />required earlier (through another topic)</span>
         <span className="flex items-center gap-1.5"><i className="h-3 w-5 rounded border border-lavender-strong bg-lavender" />leads on to</span>
         <button type="button" onClick={() => window.print()} className="ml-auto rounded-lg border border-line bg-white px-3 py-1.5 font-semibold text-ink hover:border-teal">Print on A3</button>
       </div>
@@ -92,6 +105,13 @@ export function SyllabusMap({ data, topicHref, examHref }: { data: SyllabusMapT;
                 <p className="flex items-baseline justify-between"><span className="text-lg font-extrabold text-ink">{co.code}</span>
                   {co.btl ? <span className="text-xs text-muted">{LEVEL[co.btl]} level (L{co.btl})</span> : null}</p>
                 <p className="mt-1 text-xs leading-snug text-ink">{co.text}</p>
+              </div>
+              <div className="border-b border-line px-3 py-2 text-xs">
+                <p className="font-semibold text-ink">Know first from earlier courses</p>
+                {before(co.code).length ? before(co.code).map(([s, ids]) => (
+                  <p key={s} className="mt-1 leading-snug"><span className="font-semibold text-teal-strong">{s.replace(/^[A-Z]\d+\s+/, "")}:</span>{" "}
+                    {[...ids].map((id, i) => <span key={id}>{i > 0 && ", "}<button type="button" onClick={() => setSel(id)} className="underline decoration-teal/40 underline-offset-2 hover:text-teal">{data.names[id] ?? id}</button></span>)}</p>
+                )) : <p className="mt-1 text-muted">Nothing; this CO starts here.</p>}
               </div>
               {coOf(co.code).map((mod) => (
                 <div key={mod.id} className="p-2.5 pt-2">
@@ -112,7 +132,7 @@ export function SyllabusMap({ data, topicHref, examHref }: { data: SyllabusMapT;
       </div>
 
       {cur && (
-        <aside aria-label={`About ${cur.name}`} className="no-print fixed inset-y-0 right-0 z-30 w-full max-w-sm overflow-y-auto border-l border-line bg-white p-5 shadow-xl">
+        <aside aria-label={`About ${cur.name}`} className="no-print fixed inset-y-0 right-0 z-30 w-full max-w-3xl overflow-y-auto border-l border-line bg-white p-5 shadow-xl">
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-xs text-muted">{cur.co ? `${cur.co}, ` : ""}{cur.where}</p>
@@ -124,8 +144,7 @@ export function SyllabusMap({ data, topicHref, examHref }: { data: SyllabusMapT;
             <div className="mt-4"><h3 className="text-sm font-semibold">Where it is taught on the course page</h3>
               <ul className="mt-1 list-disc pl-5 text-sm">{cur.sections.map((s) => <li key={s}>{s}</li>)}</ul></div>
           )}
-          <Needs title="Know these first" items={cur.direct} names={data.names} topics={topics} onPick={setSel} />
-          {cur.direct.length === 0 && <p className="mt-4 text-sm text-muted">Nothing is needed first: this is a starting point.</p>}
+          <PrereqTable cur={cur} names={data.names} topics={topics} onPick={setSel} notesFor={notesFor} />
           {cur.used_by.length > 0 && (
             <div className="mt-4"><h3 className="text-sm font-semibold">Leads on to</h3>
               <ul className="mt-1 space-y-1">{cur.used_by.map((id) => (
@@ -147,35 +166,60 @@ export function SyllabusMap({ data, topicHref, examHref }: { data: SyllabusMapT;
   );
 }
 
-function Needs({ title, items, names, topics, onPick }: { title: string; items: { id: string; why: string }[]; names: Record<string, string>;
-  topics: Map<string, { where: string; kind: string }>; onPick: (id: string) => void }) {
-  if (!items.length) return null;
-  const groups = new Map<string, typeof items>();
-  for (const it of items) {
-    const t = topics.get(it.id);
-    const g = t?.kind === "foundation" ? `From ${t.where}` : "From this course";
-    groups.set(g, [...(groups.get(g) ?? []), it]);
-  }
+/** What a topic needs, as one table: each prerequisite, where it comes from, whether it is required directly or through another topic, why,
+ * and its notes in place. */
+function PrereqTable({ cur, names, topics, onPick, notesFor }: { cur: MapTopic; names: Record<string, string>;
+  topics: Map<string, MapTopic & { where: string }>; onPick: (id: string) => void; notesFor?: (id: string) => Promise<Lesson | null> }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const direct = new Set(cur.direct.map((d) => d.id));
+  const name = (id: string) => cap(names[id] ?? id);
+  const rows = [
+    ...cur.direct.map((d) => { const [why, evidence] = d.why.split(" | "); return { id: d.id, direct: true, why, evidence }; }),
+    ...cur.all.filter((id) => !direct.has(id)).map((id) => {
+      const via = cur.direct.find((d) => topics.get(d.id)?.all.includes(id))?.id;
+      return { id, direct: false, why: via ? `Needed for ${name(via)}` : "Needed by an earlier topic", evidence: "" };
+    }),
+  ];
   return (
-    <div className="mt-4">
-      <h3 className="text-sm font-semibold">{title}</h3>
-      {[...groups].map(([g, list]) => (
-        <div key={g} className="mt-2">
-          <p className="text-xs font-semibold text-muted">{g}</p>
-          <ul className="mt-1 space-y-2">
-            {list.map((it) => {
-              const [why, evidence] = it.why.split(" | ");
-              return (
-                <li key={it.id} className="rounded-lg border border-teal bg-teal-soft p-2">
-                  <button type="button" onClick={() => onPick(it.id)} className="text-left text-sm font-semibold text-ink hover:underline">{cap(names[it.id] ?? it.id)}</button>
-                  {why && <p className="text-xs">{why}</p>}
-                  {evidence && <p className="mt-0.5 text-xs text-muted">Course page: {evidence}</p>}
-                </li>
-              );
-            })}
-          </ul>
+    <div className="mt-5">
+      <h3 className="text-sm font-semibold">Prerequisites for this topic</h3>
+      {!rows.length ? <p className="mt-1 rounded-lg bg-canvas p-3 text-sm">None required. This topic is a starting point: you can begin here.</p> : (
+        <div className="mt-2 overflow-x-auto rounded-xl border border-line">
+          <table className="w-full border-collapse text-sm">
+            <thead className="bg-ink text-left text-white">
+              <tr>{["#", "Topic to know first", "Comes from", "Required?", "Why it is needed", "Notes"].map((h) => <th key={h} scope="col" className="px-2.5 py-2 font-semibold">{h}</th>)}</tr>
+            </thead>
+            <tbody>
+              {rows.flatMap((r, i) => {
+                const t = topics.get(r.id);
+                const row = (
+                  <tr key={r.id} className={`border-t border-line align-top ${r.direct ? "bg-teal-soft/60" : "bg-white"}`}>
+                    <td className="px-2.5 py-2 text-muted">{i + 1}</td>
+                    <td className="px-2.5 py-2"><button type="button" onClick={() => onPick(r.id)} className="text-left font-semibold text-ink hover:underline">{name(r.id)}</button></td>
+                    <td className="px-2.5 py-2">{t?.kind === "foundation" ? "Earlier course" : "This course"}<span className="block text-xs text-muted">{t?.where.replace(/^[A-Z]\d+\s+/, "")}</span></td>
+                    <td className="px-2.5 py-2">{r.direct
+                      ? <span className="whitespace-nowrap rounded-full bg-teal px-2 py-0.5 text-xs font-semibold text-white">Yes, directly</span>
+                      : <span className="whitespace-nowrap rounded-full border border-dashed border-teal px-2 py-0.5 text-xs font-semibold text-teal-strong">Yes, through another topic</span>}</td>
+                    <td className="px-2.5 py-2">{r.why}{r.evidence && <span className="mt-0.5 block text-xs text-muted">Course page: {r.evidence}</span>}</td>
+                    <td className="px-2.5 py-2">{notesFor && <button type="button" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)}
+                      className="whitespace-nowrap rounded-lg border border-line bg-white px-2 py-1 text-xs font-semibold text-teal-strong hover:border-teal">{open === r.id ? "Hide" : "Read"}</button>}</td>
+                  </tr>
+                );
+                return open === r.id && notesFor
+                  ? [row, <tr key={`${r.id}-notes`} className="border-t border-line"><td colSpan={6} className="bg-canvas p-3"><NotesBody id={r.id} load={notesFor} /></td></tr>]
+                  : [row];
+              })}
+            </tbody>
+          </table>
         </div>
-      ))}
+      )}
+      {rows.length > 0 && <p className="mt-2 text-xs text-muted">&ldquo;Yes, directly&rdquo;: this topic uses it. &ldquo;Yes, through another topic&rdquo;: one of those needs it. Press Read to open its notes here.</p>}
     </div>
   );
+}
+
+function NotesBody({ id, load }: { id: string; load: (id: string) => Promise<Lesson | null> }) {
+  const q = useQuery(`prereq-notes:${id}`, () => load(id));
+  return q.loading ? <p className="text-sm text-muted">Loading the notes…</p> : q.error ? <p className="text-sm text-st-support">Could not load the notes.</p>
+    : q.data ? <div className="rounded-lg bg-white p-3"><LessonView lesson={q.data} /></div> : <p className="text-sm text-muted">Notes for this topic are not published yet.</p>;
 }

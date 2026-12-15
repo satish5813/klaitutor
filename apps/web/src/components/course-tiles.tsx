@@ -24,7 +24,7 @@ export function CourseTiles() {
             <p className="text-sm text-muted">{e.offering_title}{e.version_label ? ` · ${e.version_label}` : ""}</p>
             <div className="mt-auto pt-2">
               {e.version_id ? (
-                <Link href={`/study/${e.offering_id}`} className="inline-flex min-h-11 items-center rounded-xl bg-teal px-4 py-2.5 font-semibold text-white hover:bg-teal-strong">
+                <Link href={`/study/${e.offering_id}/syllabus`} className="inline-flex min-h-11 items-center rounded-xl bg-teal px-4 py-2.5 font-semibold text-white hover:bg-teal-strong">
                   {t("Study course")} →
                 </Link>
               ) : (

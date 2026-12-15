@@ -186,6 +186,19 @@ test("admin: student sheet, enrolment, temporary password, first sign-in", async
   expect((await page.request.put(`/api/v1/admin/people/${me[0].id}`, { data: { active: false }, headers: { "x-csrf-token": decodeURIComponent(csrf) } })).status()).toBe(200);
 });
 
+test("faculty: student performance by CO, verdicts and student grid", async ({ page }) => {
+  await login(page, "faculty@demo.example.org");
+  await page.goto("/faculty");
+  await page.getByRole("link", { name: "Student performance" }).click();
+  await expect(page.getByRole("heading", { name: "Topics by CO" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Understood well" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Needs attention" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Students by topic" })).toBeVisible();
+  await page.getByRole("button", { name: "Show as table" }).click();
+  await expect(page.getByRole("columnheader", { name: "Not practised" }).first()).toBeVisible();
+  await a11y(page);
+});
+
 test("a learner cannot open staff pages", async ({ page }) => {
   await login(page, "learner2@demo.example.org");
   const r = await page.request.get("/api/v1/admin/costs");

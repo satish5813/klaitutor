@@ -1524,6 +1524,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/versions/{version_id}/review/accept-course-page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept Course Page
+         * @description A reviewer accepts, in one action, the drafts taken word for word from the course page (no AI). AI drafts, failing checks and
+         *     incomplete pages are left in the queue. Each acceptance is recorded as a review decision by this reviewer.
+         */
+        post: operations["accept_course_page_api_v1_versions__version_id__review_accept_course_page_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/versions/{version_id}/publish": {
         parameters: {
             query?: never;
@@ -3606,6 +3627,11 @@ export interface components {
             prerequisites: boolean;
             /** Budget Paise */
             budget_paise?: number | null;
+        };
+        /** BulkIn */
+        BulkIn: {
+            /** What */
+            what: string;
         };
         /**
          * ClassRow
@@ -8104,6 +8130,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["Decision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    accept_course_page_api_v1_versions__version_id__review_accept_course_page_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkIn"];
             };
         };
         responses: {

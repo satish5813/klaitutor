@@ -15,7 +15,8 @@ export function VersionPicker({ children }: { children: (versionId: string, cour
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   const courses = q.data ?? [];
   const all = courses.flatMap((c) => c.versions.map((v) => ({ c, v })));
-  const chosen = all.find((x) => x.v.id === params.get("version")) ?? all.find((x) => x.v.status === "draft") ?? all[0];
+  const chosen = all.find((x) => x.v.id === params.get("version")) ?? all.find((x) => x.v.status === "draft")
+    ?? all.filter((x) => x.c.id === all[0]?.c.id).reduce<typeof all[0] | undefined>((a, b) => (!a || b.v.number > a.v.number ? b : a), undefined);
   if (!chosen) return <p className="text-muted">Create a course first.</p>;
   return (
     <>

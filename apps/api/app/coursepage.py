@@ -6,9 +6,11 @@ each module ends with a Concept Check (CO, Bloom level, hints, full solution, ru
 `material` turns the sections of one topic (from the course map, see coursemap.py) into the shape authored.load saves,
 with origin "course_page" so builds never replace it. The page is untrusted data: only text is kept, never markup.
 Run: python -m app.coursepage VERSION_ID PAGE.html [ACTOR_ID]"""
+import html
 import json
 import re
 import sys
+import urllib.parse
 import uuid
 from html.parser import HTMLParser
 
@@ -46,6 +48,11 @@ class El:
 
     def raw(self) -> str:
         return "".join(k if isinstance(k, str) else k.raw() for k in self.kids)
+
+    def markup(self) -> str:
+        attrs = "".join(f' {k}="{html.escape(v or "", quote=True)}"' for k, v in self.attrs.items() if not k.lower().startswith("on"))
+        inner = "".join(html.escape(k, quote=False) if isinstance(k, str) else k.markup() for k in self.kids)
+        return f"<{self.tag}{attrs}>{inner}</{self.tag}>"
 
     def text(self) -> str:
         out = []
@@ -85,46 +92,9 @@ def tree(html: str) -> El:
     return t.root
 
 
-# ponytail: LaTeX shown as plain Unicode (ln, ×, ≠, subscripts, a/b); add a maths renderer if nested formulas must typeset.
-SYM = {"times": "×", "cdot": "·", "neq": "≠", "ne": "≠", "leq": "≤", "le": "≤", "geq": "≥", "ge": "≥", "approx": "≈", "ln": "ln ", "log": "log ",
-       "exp": "exp ", "pm": "±", "alpha": "α", "beta": "β", "mu": "μ", "sigma": "σ", "Delta": "Δ", "delta": "δ", "lambda": "λ", "pi": "π",
-       "rho": "ρ", "theta": "θ", "chi": "χ", "rightarrow": "→", "to": "→", "infty": "∞", "in": "∈", "div": "÷", "cdots": "…", "ldots": "…", "dots": "…",
-       "max": "max ", "min": "min ", "quad": " ", "qquad": " ", "left": "", "right": "", "displaystyle": "", "textstyle": "", "mid": "|", "sim": "~",
-       "big": "", "Big": "", "bigl": "", "bigr": "", "lceil": "⌈", "rceil": "⌉", "lfloor": "⌊", "rfloor": "⌋", "varepsilon": "ε", "epsilon": "ε",
-       "bowtie": "⋈", "sum": "Σ ", "mathbb": ""}
-SUB = dict(zip("0123456789+-=()aeinortxk", "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑᵢₙₒᵣₜₓₖ", strict=True))
-SUP = dict(zip("0123456789+-=()n", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿ", strict=True))
-
-
-def _script(m: re.Match, table: dict, mark: str) -> str:
-    body = m.group(1) or m.group(2)
-    return "".join(table[c] for c in body) if all(c in table for c in body) else f"{mark}({body})" if len(body) > 1 else mark + body
-
-
-def _math(s: str) -> str:
-    s = re.sub(r"\\(" + "|".join(sorted(SYM, key=len, reverse=True)) + r")(?![A-Za-z])", lambda m: SYM[m[1]], s)
-    for _ in range(8):
-        s2 = re.sub(r"_\{([^{}]*)\}|_(\w)", lambda m: _script(m, SUB, "_"), s)
-        s2 = re.sub(r"\^\{([^{}]*)\}|\^(\w)", lambda m: _script(m, SUP, "^"), s2)
-        s2 = re.sub(r"\\[dt]?frac(\d)(\d)", r"\1/\2 ", s2)
-        s2 = re.sub(r"\\(?:under|over)brace\{([^{}]*)\}[_^]\(([^()]*)\)", r"\1 [\2]", s2)
-        s2 = re.sub(r"\\[dt]?frac\{([^{}]*)\}\{([^{}]*)\}", lambda m: f"{m[1]}/{m[2]} " if len(m[1] + m[2]) <= 6 else f"({m[1]})/({m[2]}) ", s2)
-        s2 = re.sub(r"\\sqrt\{([^{}]*)\}", r"√(\1)", s2)
-        s2 = re.sub(r"\\(?:text|mathrm|mathbf|mathbb|mathcal|operatorname|textbf|mathit|overline|underline|boxed|textstyle)\{([^{}]*)\}", r"\1", s2)
-        s2 = re.sub(r"\\(hat|bar|tilde)\s*\{?(\w)\}?", lambda m: m[2] + {"hat": "\u0302", "bar": "\u0304", "tilde": "\u0303"}[m[1]], s2)
-        if s2 == s:
-            break
-        s = s2
-    s = re.sub(r"\\([A-Za-z]+)", r"\1", s)
-    s = re.sub(r"\\([%$&#_{},;:! ])", lambda m: "" if m[1] in ",;:! " else m[1], s)
-    s = re.sub(r"Σ\s+(?=[₀-₉ᵢₖₜₙₐₑₒᵣₓ_])", "Σ", s.replace("{", "").replace("}", ""))
-    return re.sub(r"\s+", " ", s).strip()
-
-
 def tex(s: str) -> str:
-    s = re.sub(r"\$\$(.+?)\$\$", lambda m: _math(m[1]), s, flags=re.S)
-    s = re.sub(r"\\\[(.+?)\\\]", lambda m: _math(m[1]), s, flags=re.S)
-    return re.sub(r"\\\((.+?)\\\)", lambda m: _math(m[1]), s, flags=re.S)
+    """Keeps the page's LaTeX for the browser to typeset (KaTeX): display maths as \\[...\\], inline as \\(...\\)."""
+    return re.sub(r"\$\$(.+?)\$\$", lambda m: "\\[" + m[1].strip() + "\\]", s, flags=re.S)
 
 
 def _strip(s: str, *heads: str) -> str:
@@ -156,8 +126,41 @@ def _checks(el: El) -> list[dict]:
         qs, why = qq.find("qs"), qq.find("qwhy")
         opts = [next((s for s in b.kids if isinstance(s, El) and s.tag == "span" and "ql" not in s.cls), b).text() for b in qq.all("qo")]
         out.append({"stem": _strip(qs.text() if qs else "", *[f"Q{i}" for i in range(1, 9)]), "options": opts, "answer": int(qq.attrs.get("data-a", -1)),
-                    "why": why.text() if why else ""})
+                    "media": _media(qq), "why": why.text() if why else ""})
     return out
+
+
+# the HTML parser lower-cases names; SVG as an image is XML and needs them back
+CASE = {x.lower(): x for x in ("viewBox", "preserveAspectRatio", "linearGradient", "radialGradient", "gradientUnits", "gradientTransform",
+                               "textPath", "foreignObject", "clipPath", "markerWidth", "markerHeight", "refX", "refY", "markerUnits",
+                               "patternUnits", "textLength", "lengthAdjust", "stdDeviation", "baseProfile")}
+
+
+def _figures(k: El) -> list[dict]:
+    out = []
+    for e in [k, *k.walk()]:
+        cap = (e.attrs.get("aria-label") or e.attrs.get("alt") or "").strip()
+        if e.tag == "svg" and not any(a.tag == "svg" for a in _up(e)):
+            svg = re.sub(r"<(/?)(\w+)|\s(\w+)=\"", lambda m: f"<{m[1]}{CASE.get(m[2], m[2])}" if m[2] else f' {CASE.get(m[3], m[3])}="', e.markup())
+            if "xmlns=" not in svg[:200]:
+                svg = svg.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"', 1)
+            out.append({"kind": "figure", "src": "data:image/svg+xml;charset=utf-8," + urllib.parse.quote(svg), "caption": cap})
+        elif e.tag == "img" and str(e.attrs.get("src", "")).startswith("data:image/"):
+            out.append({"kind": "figure", "src": e.attrs["src"], "caption": cap})
+    return out
+
+
+def _media(k: El) -> list[dict]:
+    return [{"src": f["src"], "alt": f["caption"]} for f in _figures(k)]
+
+
+def _stem_media(q: dict) -> dict:
+    return {"media": q["media"]} if q.get("media") else {}
+
+
+def _up(e: El):
+    while (e := e.parent) is not None:
+        yield e
 
 
 def section(el: El) -> dict:
@@ -171,6 +174,10 @@ def section(el: El) -> dict:
                 s["blocks"].append({"kind": "formula" if "$$" in k or "\\[" in k else "p", "text": t})
             continue
         c = k.cls
+        if "qcheck" not in c and (figs := _figures(k)):  # drawn diagrams are kept as pictures; the browser shows them as images, so nothing in them runs
+            s["blocks"] += figs
+            if k.tag in ("svg", "img"):
+                continue
         if k.tag == "h2" or "lpath" in c or k.tag in SKIP:
             continue
         if "keyidea" in c:
@@ -236,7 +243,7 @@ def _concept_check(q: El) -> dict:
         solution += f" Expected output: {out}"
     m = re.match(r"L(\d)", chips.get("bl", ""))
     item = {"id": q.attrs.get("id", ""), "co": chips.get("co"), "btl": int(m[1]) if m else 3, "title": _strip(title, *[f"Q{i}" for i in range(1, 12)]),
-            "stem": stem, "options": [li.text() for li in opts_el.all(tag="li")] if opts_el else [],
+            "stem": stem, "media": _media(q), "options": [li.text() for li in opts_el.all(tag="li")] if opts_el else [],
             "hints": [_strip(h.text(), *[f"Hint {i}" for i in range(1, 6)]) for h in q.all("hint")], "solution": solution, "rubric": None}
     if item["options"] and (k := re.match(r"\(?([A-H])[.)]", solution)):
         item["answer"] = "ABCDEFGH".index(k[1])
@@ -380,7 +387,7 @@ def _quick_items(secs: list[dict], users: dict[str, list[str]], co: str | None, 
             calc = bool(re.search(r"\d", q["stem"])) and sum(bool(re.search(r"\d", o)) for o in q["options"]) >= 2
             btl = 3 if calc else 2  # ponytail: quick checks carry no level on the page; numeric ones count as Apply, the rest as Understand
             out.append({"id": f"CP-{s['cid']}-{i}", "type": "mcq", "btl": btl, "difficulty": btl, "co": co, "knowledge_ids": users[s["ref"]],
-                        "dimension": "application" if calc else "conceptual", "stem": {"text": q["stem"], "options": q["options"]},
+                        "dimension": "application" if calc else "conceptual", "stem": {"text": q["stem"], "options": q["options"], **_stem_media(q)},
                         "scoring": {"key": [q["answer"]], "solution": q["why"], "source": f"{src}, section {s['ref']}, quick check Q{i}"}})
     return out
 
@@ -390,7 +397,7 @@ def _check_item(node_id: str, q: dict, src: str) -> tuple[dict | None, dict | No
             "dimension": "conceptual" if q["btl"] <= 2 else "application" if q["btl"] <= 3 else "higher_reasoning"}
     sc = {"solution": q["solution"], "source": f"{src}, Concept Check {q['id']} ({q['title']})"}
     if q["options"] and "answer" in q:
-        return {**base, "type": "mcq", "stem": {"text": q["stem"], "options": q["options"]}, "scoring": {**sc, "key": [q["answer"]]}}, None
+        return {**base, "type": "mcq", "stem": {"text": q["stem"], "options": q["options"], **_stem_media(q)}, "scoring": {**sc, "key": [q["answer"]]}}, None
     rid = f"CP-RUB-{q['id']}"
     r = q["rubric"]
     if r and r["rows"]:
@@ -403,7 +410,7 @@ def _check_item(node_id: str, q: dict, src: str) -> tuple[dict | None, dict | No
         rub = {"id": rid, "title": f"{q['id']}: compare with the model solution", "criteria": [
             {"id": "c1", "text": "Reaches the same conclusion as the model solution, with the working shown", "max": marks, "dimension": base["dimension"],
              "knowledge_id": node_id}]}
-    return {**base, "type": "case", "marks": marks, "rubric_id": rid, "stem": {"text": q["stem"]}, "scoring": sc}, rub
+    return {**base, "type": "case", "marks": marks, "rubric_id": rid, "stem": {"text": q["stem"], **_stem_media(q)}, "scoring": sc}, rub
 
 
 def material(node: KnowledgeNode, secs: list[dict], outcomes: list[dict], checks: list[dict], co_text: str, src: str,

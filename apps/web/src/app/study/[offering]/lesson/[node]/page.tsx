@@ -8,6 +8,7 @@ import { type Lesson, LessonView } from "@/components/lesson-view";
 import { PracticePanel } from "@/components/practice-panel";
 import { StudentShell } from "@/components/shell";
 import { Button, DemoLabel, ErrorState, Loading } from "@/components/ui";
+import { type Video, VideoList } from "@/components/videos";
 import { call } from "@/lib/api";
 import { useQuery } from "@/lib/hooks";
 import { LocaleCtx } from "@/lib/i18n";
@@ -16,12 +17,12 @@ type Alt = { id: string; method: string; content: Record<string, unknown> & { ti
 type NodeAssets = { is_demo: boolean;
   node: { id: string; name: string; name_te: string | null }; offering: { id: string; title: string };
   lessons: { id: string; level: string; language: string; content: Lesson }[];
-  slides: { language: string; fallback: boolean; items: SlideItem[] }; alternatives: Alt[];
+  slides: { language: string; fallback: boolean; items: SlideItem[] }; alternatives: Alt[]; videos: Video[];
 };
 const LABEL: Record<string, string> = {
   lesson: "Notes", slides: "Slides", row_simulation: "Match rows", count_table: "Denominators", flashcards: "Flashcards", trace: "Step trace",
   mindmap: "Mind map", whiteboard: "Whiteboard", story: "Story", roleplay: "Role-play", case: "Case", application_sim: "Try it in SQL", printable: "Printable",
-  check: "Check myself",
+  videos: "Videos", check: "Check myself",
 };
 
 function LessonPage() {
@@ -56,7 +57,7 @@ function LessonPage() {
   if (q.loading || saved.loading) return <Loading />;
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   const d = q.data!;
-  const formats = ["lesson", ...(d.slides.items.length ? ["slides"] : []), ...d.alternatives.map((a) => a.method), "check"];
+  const formats = ["lesson", ...(d.slides.items.length ? ["slides"] : []), ...d.alternatives.map((a) => a.method), ...(d.videos?.length ? ["videos"] : []), "check"];
   const askHelp = async () => {
     if (helpBusy) return;
     setHelpBusy(true);
@@ -113,6 +114,7 @@ function LessonPage() {
           <div className="mb-4 flex gap-2 text-sm" role="group" aria-label="Depth">{lessons.map((l) => <button key={l.id} aria-pressed={l.id === lesson.id} onClick={() => setLevel(l.level)} className={`rounded-lg border px-2 py-1 ${l.id === lesson.id ? "border-teal bg-teal/10" : "border-line"}`}>{l.level}</button>)}</div>
           <LessonView lesson={lesson.content} lang={lesson.language} /></> : <p className="text-muted">Notes for this concept are still being reviewed.</p>)}
         {format === "check" && <PracticePanel offering={offering} node={node} onSuggest={(x) => setHelp(x)} />}
+        {format === "videos" && <><p className="mb-3 text-sm text-muted">Videos your teachers recommend for this topic.</p><VideoList videos={d.videos} /></>}
         {format === "slides" && <SlidesPlayer items={d.slides.items} lang={d.slides.language} fallback={d.slides.fallback} demo={d.is_demo} pos={pos} onPos={onPos} />}
         {alt && <h2 className="mb-3 text-lg font-bold">{alt.content.title}</h2>}
         {alt?.method === "row_simulation" && <RowMatch content={alt.content as never} pos={pos} onPos={onPos} />}

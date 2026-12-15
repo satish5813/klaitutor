@@ -173,7 +173,8 @@ def escalate(doubt_id: uuid.UUID, db: Session = Depends(get_db), p: Principal = 
 # ---------------------------------------------------------------- faculty desk
 @router.get("/faculty/offerings")
 def faculty_offerings(db: Session = Depends(get_db), p: Principal = Depends(current_principal)):
-    offs = [o for o in db.scalars(select(Offering).where(Offering.tenant_id == p.tenant_id)) if p.staff_for_offering(o, "faculty", "coordinator", "admin")]
+    newest = select(Offering).where(Offering.tenant_id == p.tenant_id).order_by(Offering.created_at.desc())
+    offs = [o for o in db.scalars(newest) if p.staff_for_offering(o, "faculty", "coordinator", "admin")]
     waiting = dict(db.execute(select(Doubt.offering_id, func.count()).where(Doubt.status == "awaiting_faculty", Doubt.offering_id.in_([o.id for o in offs]))
                               .group_by(Doubt.offering_id)).all()) if offs else {}
     return [{"id": str(o.id), "title": o.title, "waiting": waiting.get(o.id, 0)} for o in offs]

@@ -9,6 +9,8 @@ import { Badge, Button, Card, Dialog, ErrorState, inputCls, Loading } from "@/co
 import { ApiErr, call } from "@/lib/api";
 import { useQuery } from "@/lib/hooks";
 import { ACTION_TEXT, reason } from "@/lib/reasons";
+import { Figure } from "@/components/lesson-view";
+import { M } from "@/components/math";
 
 type Q = QuestionView & { marks: number | null; saved: { value: unknown } | null; explanation: string | null };
 type ItemResult = { item_id: string; node: string; answered: boolean; correct: boolean | null; marks: number; out_of: number; repeat?: boolean; hints?: number; solution?: string | null; your_answer?: { value: unknown } };
@@ -29,7 +31,7 @@ function Input({ q, value, onChange }: { q: Q; value: unknown; onChange: (v: unk
             <label key={i} className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border-2 px-3 py-2 ${on ? "border-teal bg-teal/5" : "border-line bg-white"}`}>
               <input type={q.type === "multi" ? "checkbox" : "radio"} name={id} checked={on}
                 onChange={(e) => onChange(q.type === "multi" ? (e.target.checked ? [...sel, i] : sel.filter((x) => x !== i)) : [i])} />
-              <span>{o}</span>
+              <span><M t={o} /></span>
             </label>
           );
         })}
@@ -146,7 +148,8 @@ function Runner({ s, onDone }: { s: Session; onDone: (s: Session) => void }) {
           <span>Question {i + 1} of {qs.length}{q.marks ? ` · ${q.marks} mark${q.marks === 1 ? "" : "s"}` : ""}</span>
           <label className="flex items-center gap-1"><input type="checkbox" checked={flagged.includes(q.id)} onChange={() => flag(q.id)} /> Flag to review</label>
         </div>
-        <p className="whitespace-pre-wrap text-lg font-medium">{q.stem.text}</p>
+        <p className="whitespace-pre-wrap text-lg font-medium"><M t={q.stem.text} /></p>
+        {q.stem.media?.map((m, k) => <Figure key={k} src={m.src} caption={m.alt} />)}
         {q.stem.schema && <p className="my-2 rounded-lg bg-canvas px-3 py-2 font-mono text-sm">Tables: {q.stem.schema}</p>}
         <div className="mt-3"><Input key={q.id} q={q} value={vals[q.id]} onChange={(v) => change(q.id, v)} /></div>
         <label className="mt-3 block text-sm font-semibold" htmlFor={`ex-${q.id}`}>Explain your reasoning <span className="font-normal text-muted">(optional)</span></label>

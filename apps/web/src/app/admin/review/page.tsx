@@ -110,8 +110,34 @@ function Review({ versionId, course }: { versionId: string; course: Course }) {
   const reload = () => { check.reload(); queue.reload(); };
   const c = check.data;
   const rows = (queue.data ?? []).filter((x) => !onlyReq || x.required);
+  const open = (queue.data ?? []).filter((x) => x.status !== "rejected");
+  const cpMaterial = open.filter((x) => x.target_type === "asset" && x.origin === "course_page" && ["lesson", "mindmap", "slide", "slide_deck"].includes(x.kind));
+  const cpQuestions = open.filter((x) => x.target_type === "item" && x.ref.startsWith("CP-"));
+  const [bulk, setBulk] = useState<{ busy?: boolean; msg?: string; err?: ApiErr }>({});
+  const acceptAll = async (what: "material" | "questions") => {
+    setBulk({ busy: true });
+    try {
+      const r = await call<{ accepted: number; skipped: { ref: string; why: string }[] }>("POST", `/api/v1/versions/${versionId}/review/accept-course-page`, { what });
+      setBulk({ msg: `Accepted ${r.accepted}.${r.skipped.length ? ` ${r.skipped.length} left in the queue: ${r.skipped.slice(0, 3).map((x) => `${x.ref} (${x.why})`).join("; ")}` : ""}` });
+      reload();
+    } catch (e) { setBulk({ err: e as ApiErr }); }
+  };
+  const count = (k: string) => cpMaterial.filter((x) => x.kind === k).length;
   return (
     <div className="space-y-4">
+      {c?.status === "draft" && (cpMaterial.length > 0 || cpQuestions.length > 0) && (
+        <Card aria-label="Course page drafts">
+          <h2 className="font-bold">Drafts taken from the course page</h2>
+          <p className="mt-1 max-w-3xl text-sm text-muted">These were copied from your course page by program, with no AI. After checking a few, you can accept them together; each acceptance is recorded under your name. AI drafts are not included and stay in the queue.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {cpMaterial.length > 0 && <Button variant="primary" disabled={bulk.busy} onClick={() => acceptAll("material")}>
+              Accept all course-page material ({count("lesson")} lessons, {count("slide")} slides, {count("mindmap")} mind maps{count("slide_deck") ? `, ${count("slide_deck")} decks` : ""})</Button>}
+            {cpQuestions.length > 0 && <Button disabled={bulk.busy} onClick={() => acceptAll("questions")}>Accept all {cpQuestions.length} course-page questions</Button>}
+          </div>
+          {bulk.msg && <p role="status" className="mt-2 text-sm text-teal-strong">{bulk.msg}</p>}
+          {bulk.err && <div className="mt-2"><ErrorState error={bulk.err} /></div>}
+        </Card>
+      )}
       {check.loading ? <Loading /> : c && (
         <Card>
           <div className="flex flex-wrap items-center gap-3"><h2 className="font-bold">Release check</h2>{c.status !== "draft" ? <Badge tone="teal">Released ({c.status}) · frozen</Badge> : c.ready ? <Badge tone="teal">Ready to publish</Badge> : <Badge tone="warn">{c.blockers.length} blocker(s)</Badge>}<Badge>{c.warnings.length} warning(s)</Badge>{c.is_demo && <Badge tone="demo">Demo release</Badge>}</div>

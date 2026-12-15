@@ -68,6 +68,43 @@ def review_decide(target_type: str, target_id: uuid.UUID, body: Decision, reques
     return release.detail(db, target_type, obj)
 
 
+class BulkIn(BaseModel):
+    what: str = Field(pattern="^(material|questions)$")
+
+
+MATERIAL_KINDS = ("lesson", "mindmap", "slide", "slide_deck")
+
+
+@router.post("/versions/{version_id}/review/accept-course-page")
+def accept_course_page(version_id: uuid.UUID, body: BulkIn, request: Request, db: Session = Depends(get_db), p: Principal = Depends(require_staff)):
+    """A reviewer accepts, in one action, the drafts taken word for word from the course page (no AI). AI drafts, failing checks and
+    incomplete pages are left in the queue. Each acceptance is recorded as a review decision by this reviewer."""
+    if not p.any_role(*REVIEWERS):
+        raise forbidden()
+    v = load_version(db, p, version_id)
+    if v.status != "draft":
+        raise ApiError(409, "version_frozen", "Published releases are frozen")
+    note = "Accepted together with the other course-page drafts: taken from the course page, no AI"
+    done, skipped = 0, []
+    if body.what == "material":
+        rows = db.scalars(select(Asset).where(Asset.version_id == v.id, Asset.origin == "course_page", Asset.kind.in_(MATERIAL_KINDS),
+                                              Asset.status.in_(("draft", "needs_review", "stale"))))
+        for a in rows:
+            why = "code checks failing" if (a.checks or {}).get("failed") else release.incomplete(a)
+            if why:
+                skipped.append({"ref": a.key, "why": why})
+                continue
+            release.decide(db, v, "asset", a, "accept", note, p.id)
+            done += 1
+    else:
+        for i in db.scalars(select(Item).where(Item.version_id == v.id, Item.external_id.startswith("CP-"), Item.status == "draft")):
+            release.decide(db, v, "item", i, "accept", note, p.id)
+            done += 1
+    audit(db, request, p, "review.accept_course_page", "course_version", v.id, what=body.what, accepted=done, skipped=len(skipped))
+    db.commit()
+    return {"accepted": done, "skipped": skipped}
+
+
 class PublishIn(BaseModel):
     label: str = Field(default="", max_length=200)
     offering_ids: list[uuid.UUID] = []

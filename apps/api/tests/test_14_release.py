@@ -52,6 +52,9 @@ def test_pending_or_rejected_required_asset_blocks_release(db):
     s3.status = "rejected"
     db.commit()
     assert {b["code"] for b in co.get(f"{API}/versions/{v1.id}/release-check").json()["blockers"]} == {"asset_rejected"}
+    s3.origin = "authored"  # a leftover from an earlier source, its deck now approved from another source: retired, not a blocker
+    db.commit()
+    assert co.get(f"{API}/versions/{v1.id}/release-check").json()["ready"] is True
 
 
 def test_official_release_needs_outcomes_and_unique_questions(db):

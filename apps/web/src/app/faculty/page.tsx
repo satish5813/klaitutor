@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { AdminShell } from "@/components/shell";
+import { StudentsCard } from "@/components/students-card";
 import { Badge, Button, Card, Empty, ErrorState, inputCls, Loading, PageHeader } from "@/components/ui";
 import { ApiErr, call } from "@/lib/api";
 import { ist, useQuery } from "@/lib/hooks";
@@ -108,6 +109,7 @@ export default function Page() {
         {(offs.data?.length ?? 0) > 1 && <select aria-label="Offering" className="rounded-lg border border-line bg-white px-2 py-1" value={o} onChange={(e) => setPick(e.target.value)}>
           {offs.data!.map((x) => <option key={x.id} value={x.id}>{x.title}{x.waiting ? ` (${x.waiting} waiting)` : ""}</option>)}</select>}
       </PageHeader>
+      <div className="mb-4 max-w-md"><StudentsCard href="/faculty/students" /></div>
       <Classes />
       {offs.loading ? <Loading /> : offs.error ? <ErrorState error={offs.error} /> : !o ? <Empty title="No offerings">You are not assigned to any offering.</Empty> : <Desk key={o} o={o} />}
     </AdminShell>
