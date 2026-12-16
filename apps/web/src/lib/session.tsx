@@ -5,8 +5,8 @@ import type { components } from "./api-types";
 import { LocaleCtx, type Locale } from "./i18n";
 
 export type Me = components["schemas"]["MeOut"];
-type Ctx = { me: Me | null; loading: boolean; refresh: () => Promise<void> };
-const SessionCtx = createContext<Ctx>({ me: null, loading: true, refresh: async () => {} });
+type Ctx = { me: Me | null; loading: boolean; refresh: () => Promise<Me | null> };
+const SessionCtx = createContext<Ctx>({ me: null, loading: true, refresh: async () => null });
 
 export function Providers({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
@@ -17,8 +17,10 @@ export function Providers({ children }: { children: ReactNode }) {
       const m = await unwrap(api.GET("/api/v1/me"));
       setMe(m);
       setLocaleState((m.locale as Locale) ?? "en");
+      return m;
     } catch {
       setMe(null);
+      return null;
     } finally {
       setLoading(false);
     }
@@ -41,3 +43,7 @@ export function Providers({ children }: { children: ReactNode }) {
 export const useSession = () => useContext(SessionCtx);
 export const isStaff = (me: Me | null) => !!me?.roles.some((r) => r.role !== "learner");
 export const hasRole = (me: Me | null, ...roles: string[]) => !!me?.roles.some((r) => roles.includes(r.role));
+/** Where someone belongs: teachers on their teaching desk, admins, coordinators and auditors on the staff home,
+ *  everyone else on their courses. A staff role wins over a learner one; such people reach their courses through "Student view". */
+export const homeFor = (me: Me | null) =>
+  !isStaff(me) ? "/" : hasRole(me, "faculty") && !hasRole(me, "admin", "coordinator", "auditor") ? "/faculty" : "/admin";

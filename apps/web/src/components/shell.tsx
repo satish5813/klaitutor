@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useContext, useEffect, type ReactNode } from "react";
 import { api } from "@/lib/api";
 import { LocaleCtx, useT } from "@/lib/i18n";
-import { hasRole, isStaff, useSession } from "@/lib/session";
+import { hasRole, homeFor, isStaff, useSession } from "@/lib/session";
 import { BookOpen, ChartNoAxesColumn, ClipboardList, GraduationCap, House, LogOut, MessageCircleQuestion, PencilLine, Settings, Users, type LucideIcon } from "lucide-react";
 import { BrandMark, FACETS, PRODUCT } from "./brand";
 import { Loading } from "./ui";
@@ -81,11 +81,13 @@ export function RequireSession({ children, staff }: { children: ReactNode; staff
   const { me, loading } = useSession();
   const router = useRouter();
   const path = usePathname();
+  // a learner on a staff page, or staff with no courses of their own on a student page, goes to where they belong
+  const away = !me ? null : staff ? (isStaff(me) ? null : "/") : isStaff(me) && !hasRole(me, "learner") ? homeFor(me) : null;
   useEffect(() => {
     if (!loading && !me) router.replace(`/login?next=${encodeURIComponent(path)}`);
-  }, [loading, me, router, path]);
-  if (loading || !me) return <Loading />;
-  if (staff && !isStaff(me)) return <p className="p-8">This workspace is for staff accounts.</p>;
+    else if (away) router.replace(away);
+  }, [loading, me, router, path, away]);
+  if (loading || !me || away) return <Loading />;
   return <>{children}</>;
 }
 
@@ -119,7 +121,7 @@ export function StudentShell({ children, wide }: { children: ReactNode; wide?: b
             </ul>
           </nav>
           <div className="ml-auto flex items-center gap-2">
-            {isStaff(me) && <Link href={hasRole(me, "faculty") && !hasRole(me, "admin") ? "/faculty" : "/admin"} className="text-sm font-semibold text-teal">Staff workspace</Link>}
+            {isStaff(me) && <Link href={homeFor(me)} className="text-sm font-semibold text-teal">Staff workspace</Link>}
             <LangSwitch />
             <SignOut />
           </div>
@@ -146,6 +148,9 @@ export function StudentShell({ children, wide }: { children: ReactNode; wide?: b
   );
 }
 
+/** The staff workspace says whose it is: the highest role the signed-in person holds. */
+const ROLE_TITLE: [string, string][] = [["admin", "Admin"], ["coordinator", "Coordinator"], ["faculty", "Faculty"], ["auditor", "Auditor"]];
+
 export function AdminShell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const { me } = useSession();
@@ -156,8 +161,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
         <aside className="relative border-b border-line bg-surface md:sticky md:top-0 md:flex md:h-screen md:w-64 md:shrink-0 md:flex-col md:border-b-0 md:border-r">
           <div aria-hidden="true" className="h-1" style={FACETS} />
           <div className="flex items-center justify-between gap-2 px-4 py-4">
-            <Link href="/admin" className="flex items-center gap-2 whitespace-nowrap font-bold"><BrandMark product="Staff" size="sm" /></Link>
-            <Link href="/" className="rounded-full px-2 py-1 text-xs font-semibold text-muted hover:bg-canvas hover:text-ink md:hidden">Student view</Link>
+            <Link href="/admin" className="flex items-center gap-2 whitespace-nowrap font-bold"><BrandMark product={ROLE_TITLE.find(([r]) => hasRole(me, r))?.[1] ?? "Staff"} size="sm" /></Link>
+            {hasRole(me, "learner") && <Link href="/learn" className="rounded-full px-2 py-1 text-xs font-semibold text-muted hover:bg-canvas hover:text-ink md:hidden">Student view</Link>}
           </div>
           <nav aria-label="Staff" className="md:flex-1 md:overflow-y-auto">
             <ul className="flex gap-1 overflow-x-auto px-2 pb-3 md:flex-col md:overflow-visible">
@@ -191,7 +196,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
           </nav>
           <div className="hidden items-center justify-between gap-2 border-t border-line px-4 py-3 md:flex">
             <span className="min-w-0"><span className="block truncate text-sm font-semibold">{me?.display_name}</span>
-              <Link href="/" className="text-xs font-semibold text-teal-strong hover:underline">Student view</Link></span><SignOut />
+              {hasRole(me, "learner") && <Link href="/learn" className="text-xs font-semibold text-teal-strong hover:underline">Student view</Link>}</span><SignOut />
           </div>
         </aside>
         <main id="main" className="min-w-0 flex-1 px-4 py-6 md:px-10 md:py-8">{children}</main>

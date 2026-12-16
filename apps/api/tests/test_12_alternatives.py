@@ -34,8 +34,9 @@ def test_learner_gets_approved_material_without_answers(db):
     assert all("checks" not in x["content"] for x in r["lessons"])
     sim = next(a for a in r["alternatives"] if a["method"] == "row_simulation")["content"]
     assert "check" not in sim and not any(k.startswith("expected") for k in sim["data"])
-    assert {"row_simulation", "flashcards", "trace", "mindmap", "whiteboard", "story", "roleplay", "case", "application_sim",
-            "printable"} <= {a["method"] for a in r["alternatives"]}
+    methods = {a["method"] for a in r["alternatives"]}
+    assert {"row_simulation", "flashcards", "trace", "whiteboard", "story", "roleplay", "case", "application_sim", "printable"} <= methods
+    assert "mindmap" not in methods  # learners never get a map of any kind
     assert r["slides"]["items"][6]["tts"]
 
 

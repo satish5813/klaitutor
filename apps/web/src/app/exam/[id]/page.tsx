@@ -14,7 +14,7 @@ import { M } from "@/components/math";
 
 type Q = QuestionView & { marks: number | null; saved: { value: unknown } | null; explanation: string | null };
 type ItemResult = { item_id: string; node: string; answered: boolean; correct: boolean | null; marks: number; out_of: number; repeat?: boolean; hints?: number; solution?: string | null; your_answer?: { value: unknown } };
-type Result = { marks?: number; total?: number; percent?: number; pending_marks?: number; items?: ItemResult[]; repeats?: number; released?: boolean; message?: string;
+type Result = { marks?: number; total?: number; percent?: number; xp?: number; pending_marks?: number; items?: ItemResult[]; repeats?: number; released?: boolean; message?: string;
   evaluation?: { nodes: { node: string; action: string; reason: string; target: string }[] } };
 type Session = { id: string; kind: "set" | "exam"; status: string; blueprint: { id: string; title: string; kind: string; controlled: boolean }; offering_id: string;
   remaining_s: number | null; deadline: string | null; questions?: Q[]; result?: Result; flagged: string[]; auto_submitted?: boolean; accommodations?: { extra_time_pct?: number }; proctoring?: Proctoring };
@@ -199,10 +199,13 @@ function ResultView({ s }: { s: Session }) {
     <div className="space-y-4">
       <Card>
         <p className="text-xs font-bold uppercase text-teal">{s.blueprint.title}</p>
-        <p className="mt-1 text-3xl font-bold">{r.percent}%</p>
+        <p className="mt-1 flex flex-wrap items-center gap-3 text-3xl font-bold">{r.percent}%
+          {r.xp !== undefined && <span className="rounded-full bg-marker px-3 py-1 text-base font-bold text-ink motion-safe:animate-[rise_500ms_ease-out_both]">{r.xp ? `+${r.xp} XP` : "No new XP: these were answered before"}</span>}</p>
         <p className="text-sm text-muted">{r.marks} of {r.total} marks{r.pending_marks ? ` · ${r.pending_marks} awaiting your teacher's marking` : ""}{s.auto_submitted ? " · submitted when time ran out" : ""}</p>
         {!!r.repeats && <p className="mt-2 rounded-lg bg-canvas p-2 text-sm">{r.repeats} question(s) were exactly ones you had answered before. They still score here, but do not count as new evidence of learning.</p>}
-        {s.kind === "set" && (() => { const quiz = s.blueprint.kind === "topic" || s.blueprint.kind === "module"; return <div className="mt-3 flex gap-2">
+        {s.kind === "set" && s.blueprint.kind === "readiness" && <div className="mt-3 flex gap-2">
+          <Link className="inline-flex min-h-11 items-center rounded-xl bg-teal px-4 font-semibold text-white hover:bg-teal-strong" href={`/learn?offering=${s.offering_id}`}>See what to study first</Link></div>}
+        {s.kind === "set" && s.blueprint.kind !== "readiness" && (() => { const quiz = s.blueprint.kind === "topic" || s.blueprint.kind === "module"; return <div className="mt-3 flex gap-2">
           <Button variant="primary" disabled={busy} onClick={again}>{quiz ? "Try the quiz again" : "Try another set"}</Button>
           <Link className="inline-flex min-h-11 items-center rounded-xl border border-line px-4 font-semibold" href={`/${quiz ? "quizzes" : "practice"}?offering=${s.offering_id}`}>{quiz ? "Back to quizzes" : "Back to practice"}</Link></div>; })()}
       </Card>

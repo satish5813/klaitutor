@@ -8,7 +8,10 @@ import type { Suggestion } from "@/components/help-dialog";
 import { PracticePanel } from "@/components/practice-panel";
 import { StudentShell } from "@/components/shell";
 import type { SyllabusMapT } from "@/components/syllabus-map";
-import { Button, Card, Dialog, Empty, ErrorState, inputCls, Loading, PageHeader } from "@/components/ui";
+import type { Home } from "@/components/course-progress";
+import { LevelBar } from "@/components/game-ui";
+import { StudentHero, Streak } from "@/components/student-hero";
+import { Button, Card, Dialog, Empty, ErrorState, inputCls, Loading } from "@/components/ui";
 import { type Item, TestRow as Row } from "@/components/test-row";
 import { ApiErr, call } from "@/lib/api";
 import { useQuery } from "@/lib/hooks";
@@ -165,12 +168,15 @@ function Inner() {
   const router = useRouter();
   const enr = useQuery("enrollments", () => call<Enr[]>("GET", "/api/v1/me/enrollments"));
   const o = sp.get("offering") ?? enr.data?.[0]?.offering_id;
+  const home = useQuery(o ? `home:${o}` : null, () => call<Home>("GET", `/api/v1/me/home?offering_id=${o}`));
   return (
     <StudentShell>
-      <PageHeader eyebrow={t("Practice")} title={t("Practice")}>
-        {(enr.data?.length ?? 0) > 1 && <select aria-label="Course" className="rounded-lg border border-line bg-white px-2 py-1" value={o}
+      <StudentHero kicker={t("Practice")} title="Level up one topic at a time"
+        aside={home.data?.game && <><LevelBar g={home.data.game} />{home.data.activity && <Streak streak={home.data.activity.streak} week={home.data.activity.week} />}</>}
+        lead="Pick a topic and climb Easy, Medium, Hard. Every new right answer earns XP, and nothing here counts towards your marks.">
+        {(enr.data?.length ?? 0) > 1 && <select aria-label="Course" className="rounded-lg border border-white/20 bg-white px-2 py-1 text-ink" value={o}
           onChange={(e) => router.replace(`/practice?offering=${e.target.value}`)}>{enr.data!.map((x) => <option key={x.offering_id} value={x.offering_id}>{x.course_code} · {x.course_title}</option>)}</select>}
-      </PageHeader>
+      </StudentHero>
       {enr.loading ? <Loading /> : enr.error ? <ErrorState error={enr.error} onRetry={enr.reload} /> : !o ? <Empty title="No courses yet">Practice appears once you are enrolled.</Empty>
         : <Course key={`${o}:${sp.get("node")}`} o={o} node={sp.get("node")} />}
     </StudentShell>

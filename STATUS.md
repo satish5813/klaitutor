@@ -1066,3 +1066,54 @@ adapter stays in place, unused unless configured.
 - Results: API 216 passed (`test_46_retake.py`), ruff/tsc/eslint/vitest clean, Playwright 10 passed. Walked through as learner
   and teacher: start through the device check, submit, release, prepare list, open quiz, teacher unlock, retake open;
   walkthrough rows removed and the learner's state checked against the backup.
+
+## Prerequisite readiness before a course; sign-in routing by role (2026-12-16)
+- Policy `readiness-v1` (`app/readiness.py`, deterministic, self-check). Each prerequisite subject (a cluster of foundation
+  topics) gets one untimed check, two questions per topic, created from the course's own approved questions. Both right =
+  ready; otherwise the learner studies the topic like a course topic (notes, then the practice ladder) until the rule engine
+  shows it (developing or verified) on evidence given after the check. Until then course practice, quizzes, module tests and
+  vivas refuse with `prerequisites_first`; notes stay open, and work on prerequisite topics is never blocked. A teacher can
+  let one learner in with a reason (audited). `knowledge_percent` = share of prerequisite questions right across the checks.
+  Course setting `readiness = {required (default on), subjects: [cluster ids] (default all)}`.
+- Learner: signing in goes straight to a course with a check to do; the course page leads with "Before the course:
+  prerequisites" (subjects, Take the check, knowledge %, weak topics with Read the notes / Practise). The check is not listed
+  with quizzes; its result page links back to what to study.
+- Teacher: Tests & results starts with "Prerequisite readiness" (each learner's status, topics to study, Let in).
+- Sign-in routing: faculty → Teaching desk; admin, coordinator, auditor → staff home; learners → their courses (or the
+  check). A learner on a staff page, or staff without a learner role on a student page, is sent to their own home; the
+  sign-in page sends a signed-in person home; the staff sidebar names the role (Admin/Coordinator/Faculty/Auditor);
+  "Student view" shows only for staff who are also learners.
+- Older tests keep readiness off on their courses (`tests/factory.py`, the pilot journey); `test_47_readiness.py` covers it.
+- This machine's demo course checks two subjects for the demo (D1 Python, D2 Data Engineering), set in course settings.
+
+## No maps for students: lists only (2026-12-16)
+- The learner course page (`/study/{offering}`) is now the topic list only (modules → weeks → topics) with everything it
+  had: find a topic, "Show gaps only" (now also works on the list), the topic details panel with its next step, status
+  colours. The map view, its layout switch and the map-only buttons are gone for learners (staff keep their graph pages).
+- Lessons no longer offer a "Mind map" format to learners, and "Try another way" never suggests one; the server leaves
+  mind maps out of the learner lesson and help responses. Every other format is unchanged.
+- Links renamed: "See all topics as a list" (course home), "All topics as a list" (syllabus), "See all topics" (after a
+  diagnostic). `test_12_alternatives` checks learners get no mind map.
+
+## Student course home redesign for 18–20-year-olds (2026-12-16)
+- Course home leads with a navy "Pick up where you left off" card: the topic, its Easy/Medium/Hard ladder, Continue and
+  Practise, a progress ring (topics past Medium) and a practice streak with this week's days. The streak and days come from
+  real answers in this course, counted in India time (`activity` on `/me/home`, `test_48_activity.py`); no points or badges.
+- Weeks show a small progress ring and colour chips per topic (Hard done, Medium done, Practise again, Started).
+- The prerequisite card is a navy stepper (Take the checks → Study weak topics → Course opens) with a ring for the
+  knowledge %, and a ring per subject.
+- Rings grow in once on load and cards lift on hover, both off when the reader prefers reduced motion. Checked at desktop and
+  phone widths. Navy stays the identity colour, teal is progress, yellow is "do this now"; no red surfaces.
+
+## Game layer, infographics and student page headers (2026-12-16)
+- **Game layer `game-v1`** (`app/game.py`, shown on `/me/home` as `game`): XP is 10 per new right answer (5 with a hint) and 50 per
+  Easy/Medium/Hard step passed. Repeats and wrong answers earn nothing, and timed-test answers are left out, so points never hint at a
+  result before release. Seven levels (Starter to Champion), 10 badges that are plain facts, and a daily quest of 5 answers.
+  A model never awards anything and nothing here changes a mark. Quiz results show "+N XP". `test_49_game.py`.
+- **Infographics from approved material, no AI cost:** notes open with "At a glance" (level you reach, key terms, traps, steps);
+  slides have a step journey with seen slides ticked; flashcards show the deck by review box and flip on tap. `GET /flashcards/state`
+  and a `deck` summary on each review feed the deck chart.
+- **Student headers:** Coursework (with quiz and test counts), Practice (level and streak) and Progress (level, ring, badges) share the
+  navy hero. Coursework tabs are four columns on phones.
+- Flashcards need approved cards in the learner's course version. The demo course version Asha uses has none (they exist in another
+  version), so that screen was checked with browser-only fake data.

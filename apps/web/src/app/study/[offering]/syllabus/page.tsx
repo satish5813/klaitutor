@@ -19,7 +19,7 @@ export default function SyllabusPage() {
       <PageHeader eyebrow={q.data ? `${q.data.course.code} ${q.data.course.title}` : undefined} title="Your syllabus">
         <p className="max-w-3xl text-muted">Week by week, under the outcome (CO) it serves. Each column lists what to know first from earlier courses.
           Choose a topic to see what it needs and read those notes; then open its notes and take its topic exam.{" "}
-          <Link className="font-semibold text-teal hover:underline" href={`/study/${offering}`}>Course map</Link></p>
+          <Link className="font-semibold text-teal hover:underline" href={`/study/${offering}`}>All topics as a list</Link></p>
       </PageHeader>
       {q.error ? <ErrorState error={q.error} onRetry={q.reload} /> : !q.data ? <Loading />
         : <SyllabusMap data={q.data} topicHref={(n) => `/study/${offering}/lesson/${n}`}

@@ -5,7 +5,10 @@ import { StudentShell } from "@/components/shell";
 import { ArrowRight, CalendarClock, ChevronDown, Compass, History, RotateCcw } from "lucide-react";
 import { type Home, ProgressCard } from "@/components/course-progress";
 import { Ladder, STATE_LABEL } from "@/components/ladder";
-import { Empty, ErrorState, Loading, PageHeader, StatusPill } from "@/components/ui";
+import { Badges, LevelBar } from "@/components/game-ui";
+import { Ring } from "@/components/ring";
+import { StudentHero } from "@/components/student-hero";
+import { Empty, ErrorState, Loading, StatusPill } from "@/components/ui";
 import { call } from "@/lib/api";
 import { useQuery } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
@@ -85,7 +88,8 @@ function WeekGrid({ o, h }: { o: string; h: Home }) {
   );
 }
 
-function CoursePlan({ o }: { o: string }) {
+function CoursePlan({ o, picker }: { o: string; picker?: React.ReactNode }) {
+  const t = useT();
   const home = useQuery(`home:${o}`, () => call<Home>("GET", `/api/v1/me/home?offering_id=${o}`));
   const map = useQuery(`map:${o}`, () => call<MapData>("GET", `/api/v1/offerings/${o}/my-map`));
   const plan = useQuery(`plan:${o}`, () => call<Plan>("GET", `/api/v1/me/plan?offering_id=${o}`));
@@ -98,12 +102,21 @@ function CoursePlan({ o }: { o: string }) {
   const shown = m.nodes.filter((n) => n.status && n.status !== "unknown");
   const again = h.weeks.flatMap((w) => w.topics).filter((t) => t.status === "weak");
   const card = "rounded-3xl border border-line bg-surface p-5";
+  const done = h.counts.strong + h.counts.developing;
   return (
     <div className="space-y-6">
+      <StudentHero kicker={t("Progress")} title={h.game ? `Level ${h.game.level}: ${h.game.name}` : "Your progress"}
+        lead={`${done} of ${h.counts.total} topics past Medium${h.activity?.streak ? ` · ${h.activity.streak}-day streak` : ""}`}
+        aside={<>
+          <Ring value={done / (h.counts.total || 1)} size={112} stroke={11} label={`${done} of ${h.counts.total} topics past Medium`}>
+            <span><b className="block text-[26px] font-bold leading-none tabular">{Math.round((100 * done) / (h.counts.total || 1))}%</b><span className="text-xs text-white/70">of the course</span></span></Ring>
+          {h.game && <LevelBar g={h.game} />}
+        </>}>{picker}</StudentHero>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
         <WeekGrid o={o} h={h} />
         <aside className="space-y-4">
           <ProgressCard h={h} />
+          {h.game && <Badges g={h.game} />}
           {p.next && p.goal && (
             <section className="rounded-3xl bg-ink p-5 text-white">
               <p className="flex items-center gap-2 text-sm font-semibold text-marker"><Compass aria-hidden="true" size={16} />Suggested next</p>
@@ -149,17 +162,13 @@ function CoursePlan({ o }: { o: string }) {
 }
 
 export default function Page() {
-  const t = useT();
   const enr = useQuery("enrollments", () => call<{ offering_id: string; course_code: string; course_title: string }[]>("GET", "/api/v1/me/enrollments"));
   const [pick, setPick] = useState<string>();
   const o = pick ?? enr.data?.[0]?.offering_id;
   return (
     <StudentShell wide>
-      <PageHeader title={t("Progress")} />
-      {enr.loading ? <Loading /> : !o ? <Empty title="No courses yet">You will see progress once you are enrolled.</Empty> : <>
-        {(enr.data?.length ?? 0) > 1 && <select aria-label="Course" className="mb-4 rounded-lg border border-line bg-white px-2 py-1" value={o} onChange={(e) => setPick(e.target.value)}>{enr.data!.map((x) => <option key={x.offering_id} value={x.offering_id}>{x.course_code} · {x.course_title}</option>)}</select>}
-        <CoursePlan key={o} o={o} />
-      </>}
+      {enr.loading ? <Loading /> : !o ? <Empty title="No courses yet">You will see progress once you are enrolled.</Empty>
+        : <CoursePlan key={o} o={o} picker={(enr.data?.length ?? 0) > 1 && <select aria-label="Course" className="rounded-lg border border-white/20 bg-white px-2 py-1 text-ink" value={o} onChange={(e) => setPick(e.target.value)}>{enr.data!.map((x) => <option key={x.offering_id} value={x.offering_id}>{x.course_code} · {x.course_title}</option>)}</select>} />}
     </StudentShell>
   );
 }

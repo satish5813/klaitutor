@@ -1,8 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useContext, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { EdgeLegend, type FlowEdge, type FlowNode, KnowledgeFlow } from "@/components/knowledge-flow";
+import { Suspense, useCallback, useContext, useMemo, useRef, useState } from "react";
 import { StudentShell } from "@/components/shell";
 import { Button, DemoLabel, ErrorState, Loading, StatusLegend, StatusPill, type Status, inputCls } from "@/components/ui";
 import { call } from "@/lib/api";
@@ -17,8 +16,6 @@ type Ctx = MapNode & {
   actions: { kind: string; available: boolean; reason: string | null; format?: string | null; methods?: string[] }[]; access: { note: string };
 };
 const ACTION_LABEL: Record<string, string> = { learn: "Learn", resume: "Resume", assess: "Check what I know", alternative: "Try another way", practice: "Practise", review: "Review", next: "Go to what this unlocks", none: "Not ready yet" };
-const NARROW = "(max-width: 767px)";
-const onNarrow = (cb: () => void) => { const m = window.matchMedia(NARROW); m.addEventListener("change", cb); return () => m.removeEventListener("change", cb); };
 const GAP = new Set(["support", "developing"]);
 
 function href(o: string, kind: string, node: string, extra?: { format?: string | null; method?: string; unmet?: string[] }) {
@@ -96,10 +93,13 @@ function Inspector({ o, id, data, onSelect, onClose }: { o: string; id: string; 
   );
 }
 
-function Tree({ data, sel, onSelect }: { data: MapData; sel: string; onSelect: (id: string) => void }) {
+function Tree({ data, sel, onSelect, gapsOnly }: { data: MapData; sel: string; onSelect: (id: string) => void; gapsOnly?: boolean }) {
   const idx = useMemo(() => index(data), [data]);
-  const [open, setOpen] = useState<Set<string>>(() => new Set([data.root, idx.branch(sel) ?? ""]));
-  const children = (id: string) => data.nodes.filter((n) => n.parent === id);
+  const isGap = (n: MapNode) => (n.status && GAP.has(n.status)) || (n.unmet?.length ?? 0) > 0;
+  // "gaps only" keeps the topics that need work and the modules that hold them, all opened
+  const keep = (n: MapNode): boolean => !gapsOnly || (LEARNABLE.has(n.kind) ? isGap(n) : data.nodes.some((k) => k.parent === n.id && keep(k)));
+  const [open, setOpen] = useState<Set<string>>(() => gapsOnly ? new Set(data.nodes.map((n) => n.id)) : new Set([data.root, idx.branch(sel) ?? ""]));
+  const children = (id: string) => data.nodes.filter((n) => n.parent === id && keep(n));
   const ref = useRef<HTMLUListElement>(null);
   const toggle = (id: string, v?: boolean) => setOpen((s) => { const n = new Set(s); if (v ?? !n.has(id)) n.add(id); else n.delete(id); return n; });
   const onKey = (e: React.KeyboardEvent, id: string, hasKids: boolean) => {
@@ -126,70 +126,22 @@ function Tree({ data, sel, onSelect }: { data: MapData; sel: string; onSelect: (
       </li>
     );
   };
-  return <ul ref={ref} role="tree" aria-label="Course map as a list" className="text-ink">{render(data.root, 1)}</ul>;
+  return <ul ref={ref} role="tree" aria-label="All topics" className="text-ink">{render(data.root, 1)}</ul>;
 }
 
 function StudyMap() {
   const { offering } = useParams<{ offering: string }>();
   const params = useSearchParams();
   const router = useRouter();
-  const { locale } = useContext(LocaleCtx);
   const q = useQuery(`map:${offering}`, () => call<MapData>("GET", `/api/v1/offerings/${offering}/my-map`));
   const enr = useQuery("enrollments", () => call<{ offering_id: string; course_code: string; course_title: string }[]>("GET", "/api/v1/me/enrollments"));
-  const [chosen, setView] = useState<"map" | "list">();
-  const narrow = useSyncExternalStore(onNarrow, () => window.matchMedia(NARROW).matches, () => false);
-  const view = chosen ?? (narrow ? "list" : "map");
   const [gaps, setGaps] = useState(false);
   const [sheet, setSheet] = useState(() => params.has("node"));
-  const [fit, setFit] = useState(0);
   const [search, setSearch] = useState("");
-  const [savedUsed, setSavedUsed] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const data = q.data;
   const idx = useMemo(() => (data ? index(data) : null), [data]);
   const sel = params.get("node") ?? data?.current_node ?? data?.root ?? "";
-  const mode = params.get("mode") === "path" ? "path" : "overview";
-  const go = useCallback((node: string, m: string = mode) => { setSavedUsed(true); setSheet(true); router.push(`?node=${encodeURIComponent(node)}&mode=${m}`, { scroll: false }); }, [router, mode]);
-  const saveViewport = useCallback((vp: { x: number; y: number; zoom: number }) => {
-    if (!data) return;
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => call("PUT", "/api/v1/position", { offering_id: offering, node_id: data.root, format: "map", position: { viewport: vp } }).catch(() => {}), 600);
-  }, [data, offering]);
-  const flow = useMemo(() => {
-    if (!data || !idx) return { nodes: [] as FlowNode[], edges: [] as FlowEdge[] };
-    const isGap = (n: MapNode) => (n.status && GAP.has(n.status)) || (n.unmet?.length ?? 0) > 0;
-    const anc = LEARNABLE.has(idx.byId.get(sel)?.kind ?? "") ? idx.ancestors(sel) : [];
-    const des = LEARNABLE.has(idx.byId.get(sel)?.kind ?? "") ? idx.descendants(sel, mode === "path" ? 2 : 1) : [];
-    const onPath = new Set([sel, ...anc, ...des]);
-    const selBranch = idx.byId.get(sel)?.kind === "cluster" || idx.byId.get(sel)?.kind === "module" ? sel : idx.branch(sel);
-    let ids: string[];
-    if (mode === "path") ids = [...anc, sel, ...des];
-    else {
-      const structural = data.nodes.filter((n) => ["course", "cluster", "module"].includes(n.kind)).map((n) => n.id);
-      const branchKids = data.nodes.filter((n) => LEARNABLE.has(n.kind) && idx.branch(n.id) === selBranch).map((n) => n.id);
-      ids = [...new Set([...structural, ...branchKids, ...onPath, ...(gaps ? data.nodes.filter(isGap).map((n) => n.id) : [])])];
-    }
-    if (gaps) ids = ids.filter((id) => { const n = idx.byId.get(id)!; return !LEARNABLE.has(n.kind) || isGap(n) || id === sel; });
-    const visible = new Set(ids);
-    const pathBranches = new Set([...onPath].map((x) => idx.branch(x)));
-    const nodes: FlowNode[] = ids.map((id) => {
-      const n = idx.byId.get(id)!;
-      const learn = LEARNABLE.has(n.kind);
-      const related = n.kind === "course" || onPath.has(id) || (!learn && (id === selBranch || pathBranches.has(id))) || (learn && idx.branch(id) === selBranch && mode === "overview");
-      return { id, kind: n.kind, label: locale === "te" && n.name_te ? n.name_te : n.name, status: learn ? n.status : undefined,
-        sub: learn ? `${n.id}${n.week ? ` · Week ${n.week}` : ""}` : n.kind === "module" ? `Module ${n.id.slice(1)}` : n.kind === "cluster" ? "Foundations" : data.course.code,
-        dim: !related && sel !== data.root, highlight: onPath.has(id) && id !== sel && LEARNABLE.has(n.kind) };
-    });
-    const edges: FlowEdge[] = [];
-    for (const id of ids) {
-      const n = idx.byId.get(id)!;
-      if (n.kind === "cluster" || n.kind === "module") edges.push({ source: data.root, target: id, type: "contains", dim: id !== selBranch && !pathBranches.has(id) && sel !== data.root });
-      if (LEARNABLE.has(n.kind) && mode === "overview") { const b = idx.branch(id); if (b && visible.has(b)) edges.push({ source: b, target: id, type: "contains", dim: !onPath.has(id) && b !== selBranch }); }
-    }
-    for (const e of data.edges) if (e.type !== "contains" && visible.has(e.source_id) && visible.has(e.target_id))
-      edges.push({ source: e.source_id, target: e.target_id, type: e.type, highlight: onPath.has(e.source_id) && onPath.has(e.target_id), dim: !(onPath.has(e.source_id) && onPath.has(e.target_id)) && sel !== data.root });
-    return { nodes, edges };
-  }, [data, idx, sel, mode, gaps, locale]);
+  const go = useCallback((node: string) => { setSheet(true); router.push(`?node=${encodeURIComponent(node)}`, { scroll: false }); }, [router]);
   if (q.loading) return <Loading />;
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   const d = data!;
@@ -198,36 +150,28 @@ function StudyMap() {
   return (
     <div className="flex h-[calc(100dvh-9rem)] min-h-[520px] flex-col gap-3 md:h-[calc(100dvh-6.5rem)]">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h1 className="sr-only">{d.course.title}: course map</h1>
+        <h1 className="sr-only">{d.course.title}: all topics</h1>
         <nav aria-label="Breadcrumb" className="min-w-0 text-sm text-muted"><ol className="flex flex-wrap items-center gap-1">{d.programme.map((x) => <li key={x.kind}>{x.name} ›</li>)}<li className="font-semibold text-ink">{d.course.code} · {d.course.title}</li></ol></nav>
         {d.version.is_demo && <DemoLabel />}
         <Link href={`/study/${offering}/syllabus`} className="rounded-lg border border-teal bg-teal-soft px-3 py-1 text-sm font-semibold text-teal-strong hover:bg-teal hover:text-white">Syllabus by CO</Link>
         {(enr.data?.length ?? 0) > 1 && <select aria-label="Switch course" className="rounded-lg border border-line bg-white px-2 py-1 text-sm" value={offering} onChange={(e) => router.push(`/study/${e.target.value}`)}>{enr.data!.map((x) => <option key={x.offering_id} value={x.offering_id}>{x.course_code} · {x.course_title}</option>)}</select>}
         <form role="search" className="ml-auto flex gap-1" onSubmit={(e) => { e.preventDefault(); jump(search); }}>
-          <input aria-label="Find a concept" list="map-nodes" placeholder="Find a concept…" className={`${inputCls} max-w-56 py-1.5`} value={search} onChange={(e) => setSearch(e.target.value)} />
+          <input aria-label="Find a topic" list="map-nodes" placeholder="Find a topic…" className={`${inputCls} max-w-56 py-1.5`} value={search} onChange={(e) => setSearch(e.target.value)} />
           <datalist id="map-nodes">{d.nodes.filter((n) => LEARNABLE.has(n.kind)).map((n) => <option key={n.id} value={`${n.id} · ${n.name}`} />)}</datalist>
           <Button size="sm" type="submit">Go</Button>
         </form>
       </header>
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <div role="group" aria-label="View" className="flex rounded-xl border border-line bg-white p-0.5">{(["map", "list"] as const).map((v) => <button key={v} aria-pressed={view === v} onClick={() => setView(v)} className={`rounded-lg px-3 py-1 font-semibold ${view === v ? "bg-ink text-white" : ""}`}>{v === "map" ? "Map" : "List"}</button>)}</div>
-        {view === "map" && <div role="group" aria-label="Layout" className="flex rounded-xl border border-line bg-white p-0.5">{(["overview", "path"] as const).map((m) => <button key={m} aria-pressed={mode === m} onClick={() => go(sel, m)} className={`rounded-lg px-3 py-1 font-semibold ${mode === m ? "bg-teal text-white" : ""}`}>{m === "overview" ? "Whole course" : "Focus path"}</button>)}</div>}
         <label className="flex items-center gap-1"><input type="checkbox" checked={gaps} onChange={(e) => setGaps(e.target.checked)} /> Show gaps only</label>
-        {view === "map" && <><Button size="sm" variant="ghost" onClick={() => setFit((x) => x + 1)}>Back to this topic</Button><Button size="sm" variant="ghost" onClick={() => router.back()}>← Back</Button></>}
         <span className="ml-auto text-xs text-muted">{d.summary.verified} verified · {d.summary.developing + d.summary.learning} in progress · {d.summary.support} need support · {d.summary.unknown} not yet checked</span>
       </div>
       <div className="flex min-h-0 flex-1 gap-3">
-        <div className="relative min-w-0 flex-1 overflow-hidden rounded-2xl border border-line bg-white">
-          {view === "map" ? (
-            <KnowledgeFlow nodes={flow.nodes} edges={flow.edges} selected={sel} onSelect={(id) => go(id)} ariaLabel={`Map of ${d.course.title}. Selected: ${selNode?.name}`}
-              fitKey={`${mode}:${sel}:${gaps}:${fit}`} onViewport={saveViewport} initialViewport={!savedUsed && !params.get("node") ? d.viewport : null} />
-          ) : <div className="h-full overflow-auto p-2"><Tree data={d} sel={sel} onSelect={(id) => go(id)} /></div>}
-        </div>
+        <div className="min-w-0 flex-1 overflow-auto rounded-2xl border border-line bg-white p-2"><Tree key={String(gaps)} data={d} sel={sel} gapsOnly={gaps} onSelect={(id) => go(id)} /></div>
         <aside aria-label="Details" className="hidden w-[340px] shrink-0 overflow-auto rounded-2xl border border-line bg-surface p-4 md:block"><Inspector o={offering} id={sel} data={d} onSelect={(id) => go(id)} /></aside>
       </div>
-      <details className="text-xs"><summary className="cursor-pointer font-semibold">Legend</summary><div className="mt-2 space-y-2"><StatusLegend /><EdgeLegend types={["requires", "recommended", "related", "contains"]} /><p className="text-muted">Status shows what your evidence says, not what you are allowed to open. All notes stay readable.</p></div></details>
+      <details className="text-xs"><summary className="cursor-pointer font-semibold">What the colours mean</summary><div className="mt-2 space-y-2"><StatusLegend /><p className="text-muted">Status shows what your evidence says, not what you are allowed to open. All notes stay readable.</p></div></details>
       {sheet && selNode && (
-        <div role="dialog" aria-label="Concept details" className="fixed inset-x-0 bottom-0 z-40 max-h-[70dvh] overflow-auto rounded-t-2xl border-t border-line bg-surface p-4 pb-24 shadow-2xl md:hidden">
+        <div role="dialog" aria-label="Topic details" className="fixed inset-x-0 bottom-0 z-40 max-h-[70dvh] overflow-auto rounded-t-2xl border-t border-line bg-surface p-4 pb-24 shadow-2xl md:hidden">
           <div aria-hidden="true" className="mx-auto mb-2 h-1.5 w-10 rounded-full bg-line" />
           <Inspector o={offering} id={sel} data={d} onSelect={(id) => go(id)} onClose={() => setSheet(false)} />
         </div>

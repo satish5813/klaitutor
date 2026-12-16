@@ -5,6 +5,7 @@ import { call } from "@/lib/api";
 import type { El } from "@/lib/slides";
 import { SlideCanvas } from "./slide-canvas";
 import { Badge, Button, Card, inputCls } from "./ui";
+import { DeckGlance, SlideJourney } from "@/components/infographics";
 import { M, plain } from "@/components/math";
 
 export type Pos = Record<string, unknown>;
@@ -84,7 +85,7 @@ function SlideReading({ s, lang }: { s: SlideItem; lang: string }) {
 export function SlidesPlayer({ items, lang, fallback, demo, pos, onPos }: { items: SlideItem[]; lang: string; fallback: boolean; demo?: boolean } & Omit<Props<unknown>, "content">) {
   const i = Math.min(Math.max(num(pos.index, 1), 1), items.length) - 1;
   const s = items[i];
-  const go = (n: number) => onPos({ index: Math.min(Math.max(n, 1), items.length) });
+  const go = (n: number) => { const k = Math.min(Math.max(n, 1), items.length); onPos({ index: k, seen: Math.max(num(pos.seen), k) }); };
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if ((e.target as HTMLElement).closest("input,textarea,select")) return; if (e.key === "ArrowRight") go(i + 2); if (e.key === "ArrowLeft") go(i); };
     window.addEventListener("keydown", k);
@@ -96,8 +97,7 @@ export function SlidesPlayer({ items, lang, fallback, demo, pos, onPos }: { item
       {fallback && <p className="text-sm text-muted">Slides are shown in English until the Telugu version is reviewed.</p>}
       <SlideReading s={s} lang={lang} />
       <SlideCanvas elements={s.elements} lang={lang} demo={demo} family={s.family} page={`${i + 1} / ${items.length}`} className="max-sm:hidden shadow-[0_1px_2px_rgb(19_33_60/0.05),0_12px_32px_-16px_rgb(19_33_60/0.18)]" />
-      <div className="flex h-1.5 gap-1" aria-hidden="true">{items.map((x, k) => <button key={x.id} tabIndex={-1} onClick={() => go(k + 1)} title={x.title}
-        className={`h-full flex-1 rounded-full ${k < i ? "bg-teal/50" : k === i ? "bg-teal" : "bg-line hover:bg-muted/40"}`} />)}</div>
+      <SlideJourney titles={items.map((x) => x.title)} at={i} seen={Math.max(num(pos.seen), i + 1)} go={go} />
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" onClick={() => go(i)} disabled={i === 0} aria-label="Previous slide">←</Button>
         <span className="text-sm tabular-nums" aria-live="polite">Slide {i + 1} of {items.length}</span>
@@ -112,29 +112,45 @@ export function SlidesPlayer({ items, lang, fallback, demo, pos, onPos }: { item
 
 /* ------------------------------------------------------------------ flashcards */
 type Cards = { title: string; cards: { front: string; back: string }[] };
+type Deck = { cards: number; boxes: number[]; due: number; learned: number };
 export function Flashcards({ content, assetId, offeringId, pos, onPos }: Props<Cards> & { assetId: string; offeringId: string }) {
   const i = num(pos.card) % content.cards.length;
   const [shown, setShown] = useState(false);
   const [msg, setMsg] = useState("");
+  const [deck, setDeck] = useState<Deck>();
   const c = content.cards[i];
+  useEffect(() => {
+    let live = true;
+    call<Deck>("GET", `/api/v1/flashcards/state?offering_id=${offeringId}&asset_id=${assetId}`).then((d) => live && setDeck(d), () => {});
+    return () => { live = false; };
+  }, [offeringId, assetId]);
   const grade = async (g: "again" | "good" | "easy") => {
-    const r = await call<{ box: number; due: string; due_now: number[] }>("POST", "/api/v1/flashcards/review", { offering_id: offeringId, asset_id: assetId, card: i, grade: g });
-    setMsg(g === "again" ? "We'll show this one again soon." : `Next review in ${[0, 1, 3, 7, 14, 30][r.box]} day(s).`);
+    const r = await call<{ box: number; due: string; due_now: number[]; deck: Deck }>("POST", "/api/v1/flashcards/review", { offering_id: offeringId, asset_id: assetId, card: i, grade: g });
+    setMsg(g === "again" ? "We'll show this one again soon." : `Nice. Next review in ${[0, 1, 3, 7, 14, 30][r.box]} day(s).`);
     setShown(false);
+    setDeck(r.deck);
     const next = r.due_now.find((x) => x > i) ?? r.due_now[0] ?? (i + 1) % content.cards.length;
     onPos({ card: next });
   };
   return (
-    <div className="max-w-xl">
-      <p className="text-sm text-muted">Card {i + 1} of {content.cards.length}</p>
-      <button onClick={() => setShown(!shown)} aria-pressed={shown} className="mt-2 grid min-h-48 w-full place-items-center rounded-2xl border border-line bg-white p-6 text-center text-xl shadow-sm transition hover:border-teal">
-        <span>{shown ? c.back : c.front}</span><span className="sr-only">{shown ? "Answer shown" : "Tap to reveal"}</span>
-      </button>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {!shown ? <Button onClick={() => setShown(true)}>Reveal</Button> : <>
-          <Button onClick={() => grade("again")}>Again</Button><Button variant="primary" onClick={() => grade("good")}>Got it</Button><Button onClick={() => grade("easy")}>Easy</Button></>}
+    <div className="max-w-xl space-y-4">
+      {deck && <DeckGlance deck={deck} />}
+      <div>
+        <p className="text-sm text-muted">Card {i + 1} of {content.cards.length}</p>
+        <button onClick={() => setShown(!shown)} aria-pressed={shown} className="mt-2 block h-56 w-full [perspective:1000px]">
+          <span className="relative block size-full transition-transform duration-500 [transform-style:preserve-3d] motion-reduce:transition-none" style={{ transform: shown ? "rotateY(180deg)" : "none" }}>
+            <span className="absolute inset-0 grid place-items-center rounded-3xl bg-ink p-6 text-center text-xl font-semibold text-white shadow-lg [backface-visibility:hidden]">
+              <span>{c.front}<span className="mt-3 block text-xs font-normal text-white/60">Tap to flip</span></span></span>
+            <span className="absolute inset-0 grid place-items-center rounded-3xl border-2 border-marker-strong bg-marker/30 p-6 text-center text-xl [backface-visibility:hidden] [transform:rotateY(180deg)]"><span>{c.back}</span></span>
+          </span>
+          <span className="sr-only">{shown ? `Answer: ${c.back}` : "Tap to reveal the answer"}</span>
+        </button>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {!shown ? <Button className="rounded-full" onClick={() => setShown(true)}>Reveal</Button> : <>
+            <Button className="rounded-full" onClick={() => grade("again")}>Again</Button><Button className="rounded-full" variant="primary" onClick={() => grade("good")}>Got it</Button><Button className="rounded-full" onClick={() => grade("easy")}>Easy</Button></>}
+        </div>
+        {msg && <p role="status" className="mt-2 text-sm font-semibold text-teal">{msg}</p>}
       </div>
-      {msg && <p role="status" className="mt-2 text-sm text-teal">{msg}</p>}
     </div>
   );
 }

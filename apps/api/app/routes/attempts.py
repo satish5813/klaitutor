@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
-from app import diagnostic, gaps, ladder, proctor, rules, scoring
+from app import diagnostic, gaps, ladder, proctor, readiness, rules, scoring
 from app.db import get_db
 from app.errors import ApiError, not_found
 from app.models import Attempt, Course, Item, KnowledgeState, Offering, Response, Rubric, User
@@ -122,6 +122,7 @@ def start(body: StartIn, db: Session = Depends(get_db), p: Principal = Depends(c
         raise ApiError(403, "learners_only", "Only enrolled learners take diagnostics")
     _, vid = learner_version(db, p, body.offering_id)
     _node(db, vid, body.node_id)
+    readiness.guard(db, p.id, off, vid, [body.node_id])
     pc, alternative = None, False
     if body.kind == "ladder" and body.mode == "topic":  # only the topic exam can be proctored, never the prerequisite check
         pc = proctor.topic_config(db.get(Course, off.course_id))

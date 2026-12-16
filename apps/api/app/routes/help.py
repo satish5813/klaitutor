@@ -53,7 +53,7 @@ def controlled_in_progress(db: Session, user_id, offering_id) -> bool:
 def suggestion(db: Session, vid, node: str, out: dict, tags: list[str]) -> dict:
     """Turn a policy output into the dialog: exact reason, primary option, alternatives, quick options and stay."""
     assets = list(db.scalars(select(Asset).where(Asset.version_id == vid, Asset.node_id == node, Asset.status == "approved")))
-    alts = {a.method: a for a in assets if a.kind == "alternative"}
+    alts = {a.method: a for a in assets if a.kind == "alternative" and a.method != "mindmap"}  # no maps for learners
     misc = {a.content.get("id"): a.content.get("text") for a in assets if a.kind == "misconception"}
     lessons = {(a.level, a.language): a for a in assets if a.kind == "lesson"}
     primary = alts.get(out.get("method") or "")

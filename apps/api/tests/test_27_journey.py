@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 
 from app.config import settings
 from app.content.seed import LESSONS, seed_content
-from app.models import Asset, AuditLog, CourseVersion, KnowledgeState, ModelUsage, Response, ReviewSchedule
+from app.models import Asset, AuditLog, Course, CourseVersion, KnowledgeState, ModelUsage, Response, ReviewSchedule
 from tests import factory as f
 from tests.conftest import as_user
 from tests.pdfs import make_pdf
@@ -40,6 +40,9 @@ def journey(db, monkeypatch, mode):
     # 1 upload: course, outline, source document
     course = adm.post(f"{API}/courses", json={"code": SPEC["code"], "title": SPEC["title"], "discipline": "management"}).json()
     vid = course["versions"][0]["id"]
+    c = db.get(Course, uuid.UUID(course["id"]))
+    c.settings = {**(c.settings or {}), "readiness": {"required": False}}  # this journey is about the course itself; test_47 covers readiness
+    db.commit()
     assert adm.post(f"{API}/versions/{vid}/outline/import", json=SPEC).status_code == 200
     doc = adm.post(f"{API}/courses/{course['id']}/sources", data={"kind": "notes", "rights": "owned"},
                    files={"file": ("week3.pdf", make_pdf([NOTES]), "application/pdf")}).json()

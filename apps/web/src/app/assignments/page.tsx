@@ -3,9 +3,9 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { ClipboardList } from "lucide-react";
-import { CourseworkTabs } from "@/components/coursework-tabs";
+import { CourseworkHero } from "@/components/coursework-tabs";
 import { StudentShell } from "@/components/shell";
-import { Badge, Button, Card, DemoLabel, Empty, ErrorState, inputCls, Loading, PageHeader } from "@/components/ui";
+import { Badge, Button, Card, DemoLabel, Empty, ErrorState, inputCls, Loading } from "@/components/ui";
 import { type Criterion, GradeView, STATUS_TEXT, type Sub } from "@/components/work";
 import { ApiErr, call, upload } from "@/lib/api";
 import { ist, useQuery } from "@/lib/hooks";
@@ -112,8 +112,7 @@ function Inner() {
   useEffect(() => { if (!id && list.data?.items.length && window.matchMedia("(min-width: 1024px)").matches) router.replace(`/assignments?offering=${o}&id=${list.data.items[0].id}`); }, [id, list.data, o, router]);
   return (
     <StudentShell wide>
-      <PageHeader title="Coursework" lead="Work your teacher sets and marks: assignments, labs and short spoken vivas." />
-      <CourseworkTabs current="/assignments" o={o} />
+      <CourseworkHero current="/assignments" o={o} />
       {enr.loading || list.loading ? <Loading /> : !o ? <Empty title="No courses yet" /> : list.error ? <ErrorState error={list.error} /> : !list.data!.items.length ? <Empty icon={ClipboardList} title="No assignments yet">When your teacher sets one, it appears here with its due date and how it is marked.</Empty> : (
         <div className="grid gap-4 lg:grid-cols-[300px_1fr]">
           <Card aria-label="Assignments" className={id ? "hidden lg:block" : ""}><ul className="space-y-1">{list.data!.items.map((a) => (

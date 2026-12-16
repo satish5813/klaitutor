@@ -71,3 +71,11 @@ main#main { animation: page-in .28s cubic-bezier(.2,.7,.2,1) both; }
 dialog[open] { animation: sheet-in .22s cubic-bezier(.2,.7,.2,1) both; }
 details > summary ~ * { animation: page-in .2s ease both; }
 html { scroll-behavior: smooth; }
+
+/* progress rings grow in once; a lifted card answers the pointer */
+@keyframes ring-in { from { stroke-dasharray: 0 var(--ring-c); } }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+.lift { transition: transform .18s ease, box-shadow .18s ease; }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .lift:hover { transform: translateY(-2px); box-shadow: 0 14px 30px -18px rgb(19 33 60 / .45); }
+}

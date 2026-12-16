@@ -2,10 +2,10 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { ListChecks, ShieldCheck } from "lucide-react";
-import { CourseworkTabs } from "@/components/coursework-tabs";
+import { CourseworkHero } from "@/components/coursework-tabs";
 import { StudentShell } from "@/components/shell";
 import { type Item, TestRow } from "@/components/test-row";
-import { Card, Empty, ErrorState, Loading, PageHeader } from "@/components/ui";
+import { Card, Empty, ErrorState, Loading } from "@/components/ui";
 import { ApiErr, call } from "@/lib/api";
 import { useQuery } from "@/lib/hooks";
 import type { MapData } from "@/lib/map";
@@ -72,8 +72,7 @@ function Inner() {
   const o = sp.get("offering") ?? enr.data?.[0]?.offering_id;
   return (
     <StudentShell>
-      <PageHeader title="Coursework" lead="Module tests, quizzes to practise with, and the work your teacher sets and marks: assignments, labs and short spoken vivas." />
-      <CourseworkTabs current="/quizzes" o={o} />
+      <CourseworkHero current="/quizzes" o={o} />
       {enr.loading ? <Loading /> : enr.error ? <ErrorState error={enr.error} onRetry={enr.reload} /> : !o ? <Empty title="No courses yet" /> : <Quizzes o={o} want={sp.get("open")} />}
     </StudentShell>
   );

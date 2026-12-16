@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
-from app import diagnostic, gaps, proctor, retake, runner, scoring
+from app import diagnostic, game, gaps, proctor, readiness, retake, runner, scoring
 from app.db import get_db
 from app.errors import ApiError, not_found
 from app.models import Attempt, Blueprint, Enrollment, Item, Offering, Response, User
@@ -172,7 +172,8 @@ def _expire(db: Session, a: Attempt) -> bool:
 def assessments(offering_id: uuid.UUID, db: Session = Depends(get_db), p: Principal = Depends(current_principal)):
     off, vid = learner_version(db, p, offering_id)
     out, names = [], diagnostic.names_for(db, vid)
-    for bp in db.scalars(select(Blueprint).where(Blueprint.version_id == vid, Blueprint.kind != "diagnostic").order_by(Blueprint.controlled, Blueprint.title)):
+    for bp in db.scalars(select(Blueprint).where(Blueprint.version_id == vid, Blueprint.kind.notin_(("diagnostic", "readiness")))
+                         .order_by(Blueprint.controlled, Blueprint.title)):
         mine = list(db.scalars(select(Attempt).where(Attempt.user_id == p.id, Attempt.blueprint_id == bp.id).order_by(Attempt.started_at.desc())))
         done = [a for a in mine if a.status == "finished"]
         last = done[0] if done else None
@@ -199,6 +200,8 @@ def start(body: StartIn, db: Session = Depends(get_db), p: Principal = Depends(c
     open_ = db.scalar(select(Attempt).where(Attempt.user_id == p.id, Attempt.blueprint_id == bp.id, Attempt.status == "in_progress"))
     if open_ and not _expire(db, open_):
         return _view(db, open_)  # refresh or a second device resumes the same form
+    if bp.kind != "readiness":
+        readiness.guard(db, p.id, off, vid, [c["knowledge_id"] for c in bp.cells])
     used = len(list(db.scalars(select(Attempt.id).where(Attempt.user_id == p.id, Attempt.blueprint_id == bp.id))))
     if bp.controlled and bp.max_attempts is not None and used >= bp.max_attempts:
         raise ApiError(409, "attempts_exhausted", f"You have used all {bp.max_attempts} attempt(s) for this test")
@@ -239,6 +242,15 @@ def start(body: StartIn, db: Session = Depends(get_db), p: Principal = Depends(c
         a.state["proctor"] = proctor.begin(db, a, pc, alternative)
     db.commit()
     return _view(db, a)
+
+
+@router.get("/offerings/{offering_id}/readiness")
+def my_readiness(offering_id: uuid.UUID, db: Session = Depends(get_db), p: Principal = Depends(current_principal)):
+    """The prerequisite check before the course: per subject, the topics found weak and whether each is now shown."""
+    off, vid = learner_version(db, p, offering_id)
+    st = readiness.state(db, p.id, off, vid)
+    db.commit()  # the checks are created on first sight, in step with the prerequisite topics
+    return st
 
 
 @router.get("/sessions/{session_id}")
@@ -360,6 +372,8 @@ def _submit(db: Session, a: Attempt, auto: bool = False) -> None:
     pct = round(100 * got / total, 2) if total else 0
     st["result"] = {"marks": round(got, 2), "total": round(total, 2), "pending_marks": round(pending, 2), "percent": pct, "items": detail,
                     "repeats": sum(bool(d.get("repeat")) for d in detail), "track": st["track"]}
+    if a.kind == "set":  # practice only: points never leak how a timed test went
+        st["result"]["xp"] = sum(game.answer_xp(d.get("correct"), bool(d.get("hints")), bool(d.get("repeat"))) for d in detail if d.get("answered"))
     st["auto_submitted"] = auto
     a.state, a.status, a.finished_at, a.updated_at = dict(st), "finished", now, now
     flag_modified(a, "state")
@@ -458,6 +472,39 @@ def unlock_retake(offering_id: uuid.UUID, blueprint_id: uuid.UUID, user_id: uuid
     audit(db, request, p, "test.retake_unlock", "attempt", last.id, offering=str(off.id), reason=body.reason)
     db.commit()
     return retake.state(db, user_id, bp, atts, diagnostic.names_for(db, bp.version_id))
+
+
+@router.get("/faculty/offerings/{offering_id}/readiness")
+def staff_readiness(offering_id: uuid.UUID, db: Session = Depends(get_db), p: Principal = Depends(current_principal)):
+    """Every enrolled learner's prerequisite readiness."""
+    off = _staff(db, p, offering_id, "faculty", "coordinator", "admin", "auditor")
+    rows = []
+    for enr in db.scalars(select(Enrollment).where(Enrollment.offering_id == off.id, Enrollment.status == "active")):
+        vid = enr.version_id or off.current_version_id
+        st = readiness.state(db, enr.user_id, off, vid)
+        if st["state"] == "not_needed":
+            continue
+        rows.append({"user_id": str(enr.user_id), "name": db.get(User, enr.user_id).display_name, **st})
+    db.commit()
+    rows.sort(key=lambda r: r["name"])
+    return {"policy": readiness.POLICY, "learners": rows}
+
+
+@router.post("/faculty/offerings/{offering_id}/readiness/learners/{user_id}/waive")
+def waive_readiness(offering_id: uuid.UUID, user_id: uuid.UUID, body: UnlockIn, request: Request, db: Session = Depends(get_db),
+                    p: Principal = Depends(current_principal)):
+    """A teacher lets one learner into the course without finishing the prerequisites (for example, shown elsewhere)."""
+    off = _staff(db, p, offering_id, "faculty", "coordinator", "admin")
+    enr = db.scalar(select(Enrollment).where(Enrollment.offering_id == off.id, Enrollment.user_id == user_id))
+    if enr is None:
+        raise not_found("learner")
+    vid = enr.version_id or off.current_version_id
+    if readiness.state(db, user_id, off, vid)["state"] not in ("not_taken", "prepare"):
+        raise ApiError(409, "nothing_to_waive", "This learner is not waiting on prerequisites")
+    readiness.waive(db, db.get(User, user_id), off, p.id, body.reason)
+    audit(db, request, p, "readiness.waive", "user", user_id, offering=str(off.id), reason=body.reason)
+    db.commit()
+    return readiness.state(db, user_id, off, vid)
 
 
 @router.put("/faculty/offerings/{offering_id}/learners/{user_id}/accommodations")

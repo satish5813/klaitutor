@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
-from app import diagnostic, transcribe, viva
+from app import diagnostic, readiness, transcribe, viva
 from app.db import get_db
 from app.errors import ApiError, not_found
 from app.models import Assignment, Attempt, Item, KnowledgeNode, Offering, Response, Submission, User, VivaSession, VivaTurn
@@ -176,6 +176,7 @@ def start(body: StartIn, db: Session = Depends(get_db), p: Principal = Depends(c
     _, vid = learner_version(db, p, body.offering_id)
     if controlled_in_progress(db, p.id, off.id):
         raise ApiError(423, "help_paused", "Finish your open test first")
+    readiness.guard(db, p.id, off, vid, [body.node_id] if body.node_id else None)
     if body.assignment_id:
         a = db.get(Assignment, body.assignment_id)
         if a is None or a.version_id != vid or not a.settings.get("viva"):

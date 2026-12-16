@@ -1,9 +1,9 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { api, ApiErr, unwrap } from "@/lib/api";
 import { useT } from "@/lib/i18n";
-import { useSession } from "@/lib/session";
+import { homeFor, useSession } from "@/lib/session";
 import Image from "next/image";
 import { BookOpen, MessageCircleQuestion, PencilLine, Sparkles } from "lucide-react";
 import { BRAND, BrandMark, FACETS, PRODUCT } from "@/components/brand";
@@ -13,7 +13,11 @@ function LoginForm() {
   const t = useT();
   const router = useRouter();
   const next = useSearchParams().get("next");
-  const { refresh } = useSession();
+  const { me, loading, refresh } = useSession();
+  const going = useRef(false);
+  useEffect(() => {  // already signed in: straight to where this person belongs
+    if (!loading && me && !going.current) router.replace(homeFor(me));
+  }, [loading, me, router]);
   const [err, setErr] = useState<ApiErr>();
   const [busy, setBusy] = useState(false);
   async function submit(e: React.FormEvent<HTMLFormElement>) {
@@ -23,8 +27,9 @@ function LoginForm() {
     setErr(undefined);
     try {
       await unwrap(api.POST("/api/v1/auth/login", { body: { email: String(f.get("email")), password: String(f.get("password")) } }));
-      await refresh();
-      router.push(next && next.startsWith("/") && !next.startsWith("//") ? next : "/");
+      going.current = true;
+      const who = await refresh();
+      router.push(next && next.startsWith("/") && !next.startsWith("//") ? next : homeFor(who));
     } catch (x) {
       setErr(x as ApiErr);
     } finally {

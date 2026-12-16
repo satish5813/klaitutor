@@ -4,13 +4,13 @@ from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import runner, slides
 from app.db import get_db
 from app.errors import ApiError, not_found
-from app.models import Asset, CourseVersion, KnowledgeNode, LearnerPosition, Offering
+from app.models import Asset, Blueprint, CourseVersion, KnowledgeNode, LearnerPosition, Offering, Response
 from app.security import Principal, current_principal, load_offering
 
 router = APIRouter(tags=["study"])
@@ -53,7 +53,9 @@ def node_assets(node_id: str, offering_id: uuid.UUID, language: str = "en", db: 
     deck_lang = language if any(a.kind == "slide" and a.language == language for a in rows) else "en"
     deck = sorted((a for a in rows if a.kind == "slide" and a.language == deck_lang), key=lambda a: a.content.get("n", 0))
     tts = {k: a.content.get("script", "") for a in rows if a.kind == "tts_script" for k in a.depends_on}
-    alts = sorted((a for a in rows if a.kind == "alternative"), key=lambda a: METHOD_ORDER.index(a.method) if a.method in METHOD_ORDER else 99)
+    # learners never get a map of any kind (it confused them): every other format stays
+    alts = sorted((a for a in rows if a.kind == "alternative" and a.method != "mindmap"),
+                  key=lambda a: METHOD_ORDER.index(a.method) if a.method in METHOD_ORDER else 99)
     from app import gaps
     from app.models import Item
     ex = gaps.worked_examples(list(db.scalars(select(Item).where(Item.version_id == vid, Item.status == "approved", Item.knowledge_ids.contains([node_id])))))
@@ -70,25 +72,10 @@ def node_assets(node_id: str, offering_id: uuid.UUID, language: str = "en", db: 
                    "items": [{"id": str(a.id), "n": a.content.get("n"), "title": a.content.get("title", ""),
                               "family": a.content.get("layoutId"), "elements": slides.layout(a.content)["elements"],
                               "notes": a.content.get("speakerNotes", ""), "tts": tts.get(a.key, a.content.get("speakerNotes", ""))} for a in deck]},
-        "alternatives": [{"id": str(a.id), "method": a.method, "content": _public(a.content)} for a in alts] + _mindmap(rows, alts, language, node.name),
+        "alternatives": [{"id": str(a.id), "method": a.method, "content": _public(a.content)} for a in alts],
         "videos": [{"id": str(a.id)} | {k: a.content.get(k) for k in ("title", "url", "start", "end", "note", "provider", "embed")}
                    for a in sorted((a for a in rows if a.kind == "video"), key=lambda a: a.updated_at or datetime.min.replace(tzinfo=UTC))],
     }
-
-
-def _mindmap(rows: list[Asset], alts: list[Asset], language: str, name: str) -> list[dict]:
-    """A built mind map (approved) shown as the Mind map format, unless a hand-made one exists."""
-    if any(a.method == "mindmap" for a in alts):
-        return []
-    maps = sorted((a for a in rows if a.kind == "mindmap" and a.content.get("branches")), key=lambda a: a.language != language)
-    return [{"id": str(a.id), "method": "mindmap", "content": {"title": "Mind map", "center": a.content.get("central") or name,
-             "branches": [{"label": b["label"], "children": [_tidy(x) for x in b.get("points", [])]} for b in a.content["branches"]]}} for a in maps[:1]]
-
-
-def _tidy(point: str) -> str:
-    """Older mind maps cut points mid-phrase with "…": show the whole clauses before the cut instead."""
-    from app.coursepage import clause
-    return clause(point[:-1], len(point) - 2) if point.endswith("…") else point
 
 
 class PositionIn(BaseModel):
@@ -153,7 +140,29 @@ def review_card(body: ReviewIn, db: Session = Depends(get_db), p: Principal = De
     row.position, row.updated_at = {**row.position, "boxes": boxes}, now
     db.commit()
     due = sorted(i for i in range(len(a.content["cards"])) if str(i) not in boxes or boxes[str(i)]["due"] <= now.isoformat())
-    return {"card": body.card, "box": box, "due": boxes[str(body.card)]["due"], "due_now": due}
+    return {"card": body.card, "box": box, "due": boxes[str(body.card)]["due"], "due_now": due, "deck": _deck(db, p, vid, a)}
+
+
+def _deck(db: Session, p: Principal, vid, a: Asset) -> dict:
+    """Cards per Leitner box (0 = new or due now) and how many are due: the deck at a glance."""
+    row = db.scalar(select(LearnerPosition).where(LearnerPosition.user_id == p.id, LearnerPosition.version_id == vid,
+                                                  LearnerPosition.node_id == a.node_id, LearnerPosition.format == f"flashcards:{a.key}"))
+    boxes = (row.position.get("boxes", {}) if row else {})
+    now, n = datetime.now(UTC).isoformat(), len(a.content.get("cards", []))
+    per = [0] * len(LEITNER_DAYS)
+    for i in range(n):
+        b = boxes.get(str(i))
+        per[b["box"] if b and b["due"] > now else 0] += 1
+    return {"cards": n, "boxes": per, "due": per[0], "learned": sum(per[3:])}
+
+
+@router.get("/flashcards/state")
+def card_state(offering_id: uuid.UUID, asset_id: uuid.UUID, db: Session = Depends(get_db), p: Principal = Depends(current_principal)):
+    _, vid = learner_version(db, p, offering_id)
+    a = db.get(Asset, asset_id)
+    if not a or a.version_id != vid or a.status != "approved" or a.method != "flashcards":
+        raise not_found("flashcards")
+    return _deck(db, p, vid, a)
 
 
 class SqlTry(BaseModel):
@@ -222,4 +231,48 @@ def my_home(offering_id: uuid.UUID, db: Session = Depends(get_db), p: Principal 
     count = {k: sum(t["status"] == k for t in order) for k in ("strong", "developing", "weak", "opened", "not_started")}
     return {"offering": {"id": str(off.id), "title": off.title}, "course": {"code": course.code, "title": course.title}, "is_demo": bool(v.is_demo),
             "continue": cont, "next": nxt and {**nxt, "week": where[nxt["node"]][0]}, "weeks": weeks, "counts": count | {"total": len(order)},
-            "due": sum(1 for s in states if s.status == "verified" and s.revision_due_at and s.revision_due_at <= now)}
+            "due": sum(1 for s in states if s.status == "verified" and s.revision_due_at and s.revision_due_at <= now),
+            "activity": activity(db, p.id, vid, now), "game": game_state(db, p.id, vid, off.id, weeks, now)}
+
+
+IST = timedelta(hours=5, minutes=30)
+
+
+def streak(days: set, today) -> int:
+    """Days in a row with at least one answer, ending today (or yesterday, so a streak is not lost before today's practice)."""
+    d = today if today in days else today - timedelta(days=1)
+    n = 0
+    while d in days:
+        n, d = n + 1, d - timedelta(days=1)
+    return n
+
+
+def game_state(db: Session, user_id, vid, offering_id, weeks: list[dict], now: datetime) -> dict:
+    """XP, level, badges and today's quest, from real answers and the practice ladder (game-v1). Timed-test answers are left out."""
+    from app import game
+    from app.models import Attempt
+    since = now - timedelta(days=60)
+    rows = list(db.execute(select(Response.correct, Response.hinted, Response.repeat, Response.created_at).join(Attempt, Attempt.id == Response.attempt_id)
+                           .where(Response.user_id == user_id, Response.version_id == vid, Attempt.kind != "exam")))
+    today = (now + IST).date()
+    days = {(at + IST).date() for _, _, rep, at in rows if not rep and at >= since}
+    topics = [t for w in weeks for t in w["topics"]]
+    quizzes = db.scalar(select(func.count()).select_from(Attempt).join(Blueprint, Blueprint.id == Attempt.blueprint_id)
+                        .where(Attempt.user_id == user_id, Attempt.offering_id == offering_id, Attempt.kind == "set",
+                               Attempt.status == "finished", Blueprint.kind != "readiness")) or 0
+    return game.summary(points=sum(game.answer_xp(c, h, r) for c, h, r, _ in rows), correct=sum(bool(c) and not r for c, _, r, _ in rows),
+                        steps=sum(t["passed"] for t in topics), mastered=sum(t["passed"] >= 3 for t in topics),
+                        weeks=sum(all(t["status"] in ("strong", "developing") for t in w["topics"]) for w in weeks if w["topics"]),
+                        best=game.best_streak(days), quizzes=quizzes, today=sum(1 for _, _, rep, at in rows if not rep and (at + IST).date() == today))
+
+
+def activity(db: Session, user_id, vid, now: datetime) -> dict:
+    """Answers given per day (India time) in this course: the streak and the last seven days. Real evidence only."""
+    since = now - timedelta(days=60)
+    per: dict = {}
+    for (at,) in db.execute(select(Response.created_at).where(Response.user_id == user_id, Response.version_id == vid, Response.created_at >= since)):
+        d = (at + IST).date()
+        per[d] = per.get(d, 0) + 1
+    today = (now + IST).date()
+    return {"streak": streak(set(per), today),
+            "week": [{"date": (today - timedelta(days=i)).isoformat(), "answers": per.get(today - timedelta(days=i), 0)} for i in range(6, -1, -1)]}

@@ -2,9 +2,9 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useContext, useState } from "react";
-import { CourseworkTabs } from "@/components/coursework-tabs";
+import { CourseworkHero } from "@/components/coursework-tabs";
 import { StudentShell } from "@/components/shell";
-import { Badge, Button, Card, Empty, ErrorState, Loading, PageHeader } from "@/components/ui";
+import { Badge, Button, Card, Empty, ErrorState, Loading } from "@/components/ui";
 import { ApiErr, call } from "@/lib/api";
 import { ist, useQuery } from "@/lib/hooks";
 import { LocaleCtx } from "@/lib/i18n";
@@ -31,11 +31,10 @@ function Inner() {
   const name = (n: string) => q.data?.practice.find((x) => x.node === n)?.name ?? n;
   return (
     <StudentShell>
-      <PageHeader title="Coursework" lead="Work your teacher sets and marks: assignments, labs and short spoken vivas.">
-        <label className="text-sm">Questions in <select className="rounded-lg border border-line bg-white px-2 py-1" value={lang} onChange={(e) => setLang(e.target.value)}>
+      <CourseworkHero current="/viva" o={o}>
+        <label className="text-sm text-white/80">Questions in <select className="rounded-lg border border-white/20 bg-white px-2 py-1 text-ink" value={lang} onChange={(e) => setLang(e.target.value)}>
           <option value="en">English</option><option value="te">తెలుగు (where available)</option></select></label>
-      </PageHeader>
-      <CourseworkTabs current="/viva" o={o} />
+      </CourseworkHero>
       {enr.loading || q.loading ? <Loading /> : !o ? <Empty title="No courses yet" /> : q.error ? <ErrorState error={q.error} /> : (
         <div className="space-y-4">
           <Card><p className="text-sm">A viva is a short spoken conversation about a concept. You press record when you are ready, check the transcript, and can type instead at any time.

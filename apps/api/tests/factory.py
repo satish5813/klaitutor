@@ -31,7 +31,7 @@ def user(db, t, email, role=None, offering=None, cohort=None, name=None):
 
 
 def offering(db, t, code="C1", cohort=None, version=True):
-    c = Course(tenant_id=t.id, code=code, title=f"Course {code}", weeks=12)
+    c = Course(tenant_id=t.id, code=code, title=f"Course {code}", weeks=12, settings={"readiness": {"required": False}})  # on in test_47 only
     db.add(c)
     db.flush()
     v = None

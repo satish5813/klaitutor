@@ -2,7 +2,10 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
-import { ArrowRight, BookOpen, CalendarClock, ChevronDown, Map as MapIcon, MessageCircleQuestion, PencilLine } from "lucide-react";
+import { ArrowRight, BookOpen, CalendarClock, ChevronDown, ListTree, MessageCircleQuestion, PencilLine } from "lucide-react";
+import { DailyQuest, LevelBar, Badges } from "@/components/game-ui";
+import { Streak } from "@/components/student-hero";
+import { Ring } from "@/components/ring";
 import { Ladder, STATE_LABEL } from "@/components/ladder";
 import { StudentShell } from "@/components/shell";
 import { DemoLabel, Empty, ErrorState, Loading } from "@/components/ui";
@@ -11,6 +14,7 @@ import { useQuery } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 import { type Home, ProgressCard } from "@/components/course-progress";
 import { useSession } from "@/lib/session";
+import { pending, type Readiness, ReadinessCard } from "@/components/readiness-card";
 
 function greeting(name?: string) {
   const h = new Date().getHours();
@@ -22,28 +26,45 @@ function lessonHref(o: string, node: string, format?: string) {
   return `/study/${o}/lesson/${encodeURIComponent(node)}${format ? `?format=${format}` : ""}`;
 }
 
-function ContinueCard({ o, h }: { o: string; h: Home }) {
+/** The course at a glance: where to pick up, how much is done, and the days you showed up this week. */
+function TodayHero({ o, h }: { o: string; h: Home }) {
   const t = useT();
   const c = h.continue;
   const target = c ?? (h.next && { ...h.next, format: "lesson" });
-  if (!target) return null;
-  const topic = h.weeks.flatMap((w) => w.topics).find((x) => x.node === target.node);
+  const topic = target && h.weeks.flatMap((w) => w.topics).find((x) => x.node === target.node);
+  const done = h.counts.strong + h.counts.developing;
+  const pct = h.counts.total ? Math.round((100 * done) / h.counts.total) : 0;
+  const act = h.activity;
   return (
-    <section aria-labelledby="continue-title" className="relative overflow-hidden rounded-3xl bg-ink p-6 text-white sm:p-8">
-      <p className="text-sm font-semibold text-white/70">{c ? "Continue where you left off" : t("Start here")}</p>
-      <p className="mt-4 inline-block rounded bg-marker px-1.5 text-sm font-bold text-ink">{target.week}</p>
-      <h2 id="continue-title" className="mt-2 max-w-xl text-[26px] font-bold leading-tight sm:text-[32px]">{target.name}</h2>
-      <div className="mt-4 flex items-center gap-3 text-[15px] text-white/80">
-        <Ladder size="lg" tone="dark" passed={topic?.passed} stopped={topic?.stopped_at} />
-        <span>{topic ? STATE_LABEL[topic.status] : ""}</span>
-      </div>
-      <div className="mt-6 flex flex-wrap gap-3">
-        <Link href={lessonHref(o, target.node, c?.format)} className="inline-flex min-h-12 items-center gap-2 rounded-full bg-marker px-6 font-bold text-ink hover:bg-marker-strong">
-          {t(topic?.status === "not_started" ? "Start" : "Continue")}<ArrowRight aria-hidden="true" size={18} />
-        </Link>
-        <Link href={lessonHref(o, target.node, "check")} className="inline-flex min-h-12 items-center gap-2 rounded-full border border-white/25 px-5 font-semibold text-white hover:bg-white/10">
-          <PencilLine aria-hidden="true" size={17} />{t("Practise this topic")}
-        </Link>
+    <section aria-labelledby="today-title" className="relative overflow-hidden rounded-[28px] bg-ink text-white">
+      <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 size-72 rounded-full bg-[radial-gradient(circle,rgb(255_224_138/.22),transparent_65%)]" />
+      <div className="relative grid grid-cols-[minmax(0,1fr)] gap-6 p-5 sm:p-8 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-white/70">{c ? "Pick up where you left off" : t("Start here")}</p>
+          {target ? <>
+            <p className="mt-3 inline-block rounded-md bg-marker px-2 py-0.5 text-sm font-bold text-ink">{target.week}</p>
+            <h2 id="today-title" className="mt-2 max-w-xl text-[26px] font-bold leading-[1.12] tracking-tight sm:text-[32px]">{target.name}</h2>
+            <div className="mt-4 flex items-center gap-3 text-[15px] text-white/80">
+              <Ladder size="lg" tone="dark" passed={topic?.passed} stopped={topic?.stopped_at} />
+              <span>{topic ? STATE_LABEL[topic.status] : ""}</span>
+            </div>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Link href={lessonHref(o, target.node, c?.format)} className="inline-flex min-h-12 items-center gap-2 rounded-full bg-marker px-6 font-bold text-ink transition-transform hover:bg-marker-strong active:scale-[.97]">
+                {t(topic?.status === "not_started" ? "Start" : "Continue")}<ArrowRight aria-hidden="true" size={18} />
+              </Link>
+              <Link href={lessonHref(o, target.node, "check")} className="inline-flex min-h-12 items-center gap-2 rounded-full border border-white/25 px-5 font-semibold text-white hover:bg-white/10">
+                <PencilLine aria-hidden="true" size={17} />{t("Practise this topic")}
+              </Link>
+            </div>
+          </> : <h2 id="today-title" className="mt-2 text-[28px] font-bold">Every topic is done. Revise to keep it fresh.</h2>}
+        </div>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-4 md:flex-col md:flex-nowrap md:gap-4 md:border-l md:border-white/10 md:pl-8">
+          <Ring value={done / (h.counts.total || 1)} size={128} label={`${done} of ${h.counts.total} topics past Medium`}>
+            <span><b className="block text-[32px] font-bold leading-none tabular">{pct}%</b><span className="text-xs text-white/70">{done}/{h.counts.total} topics</span></span>
+          </Ring>
+          {h.game && <LevelBar g={h.game} />}
+          {act && <Streak streak={act.streak} week={act.week} />}
+        </div>
       </div>
     </section>
   );
@@ -51,7 +72,7 @@ function ContinueCard({ o, h }: { o: string; h: Home }) {
 
 function SideLinks({ o, h }: { o: string; h: Home }) {
   const t = useT();
-  const row = "flex items-center gap-3 rounded-2xl px-3 py-3 hover:bg-canvas";
+  const row = "lift flex items-center gap-3 rounded-2xl px-3 py-3 hover:bg-canvas";
   return (
     <nav aria-label="Shortcuts" className="rounded-3xl border border-line bg-surface p-2">
       {h.next && h.continue && (
@@ -69,12 +90,16 @@ function SideLinks({ o, h }: { o: string; h: Home }) {
         <span className="flex-1"><span className="block font-semibold">{t("Ask Teacher")}</span><span className="block text-sm text-muted">Ask about any topic</span></span>
       </Link>
       <Link href={`/study/${o}/syllabus`} className={row}>
-        <MapIcon aria-hidden="true" size={20} className="shrink-0 text-teal" />
+        <ListTree aria-hidden="true" size={20} className="shrink-0 text-teal" />
         <span className="flex-1"><span className="block font-semibold">Syllabus by CO</span><span className="block text-sm text-muted">What each topic needs first</span></span>
       </Link>
     </nav>
   );
 }
+
+const CHIP: Record<string, string> = {
+  strong: "bg-teal text-white", developing: "bg-teal-soft text-teal-strong", weak: "bg-marker text-ink", opened: "bg-brand-soft text-brand", not_started: "text-muted",
+};
 
 function Weeks({ o, h }: { o: string; h: Home }) {
   const t = useT();
@@ -83,20 +108,23 @@ function Weeks({ o, h }: { o: string; h: Home }) {
     <section aria-labelledby="weeks-title" className="mt-8">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="weeks-title" className="text-xl font-bold">{t("Your course, week by week")}</h2>
-        <Link href={`/study/${o}`} className="text-sm font-semibold text-teal hover:underline">Open the course map</Link>
+        <Link href={`/study/${o}`} className="text-sm font-semibold text-teal hover:underline">See all topics as a list</Link>
       </div>
       <ul className="mt-3 space-y-2">
         {h.weeks.map((w) => {
           const done = w.topics.filter((x) => x.status === "strong" || x.status === "developing").length;
           return (
             <li key={w.id}>
-              <details open={here.has(w.name)} className="group rounded-2xl border border-line bg-surface">
+              <details open={here.has(w.name)} className="group rounded-2xl border border-line bg-surface open:shadow-[0_10px_30px_-22px_rgb(19_33_60/.5)]">
                 <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+                  <Ring value={done / w.topics.length} size={44} stroke={5} track="var(--color-line)" color="var(--color-teal)" label={`${done} of ${w.topics.length} topics past Medium`}>
+                    <span className="text-xs font-bold tabular">{done}/{w.topics.length}</span>
+                  </Ring>
                   <span className="min-w-0 flex-1">
                     <span className="block font-bold">{w.name}</span>
                     <span className="block truncate text-sm text-muted">{w.module}</span>
                   </span>
-                  <span className="tabular shrink-0 text-sm text-muted">{done}/{w.topics.length} past Medium</span>
+                  {done === w.topics.length && <span className="shrink-0 rounded-full bg-teal-soft px-2.5 py-0.5 text-xs font-bold text-teal-strong">Week done</span>}
                   <ChevronDown aria-hidden="true" size={18} className="shrink-0 text-muted transition-transform group-open:rotate-180" />
                 </summary>
                 <ul className="border-t border-line px-2 py-1">
@@ -105,7 +133,7 @@ function Weeks({ o, h }: { o: string; h: Home }) {
                       <Link href={lessonHref(o, x.node)} className="flex items-center gap-3 rounded-xl px-2 py-2.5 hover:bg-canvas">
                         <Ladder passed={x.passed} stopped={x.stopped_at} />
                         <span className="min-w-0 flex-1 font-medium">{x.name}</span>
-                        <span className={`shrink-0 text-sm ${x.status === "weak" ? "font-semibold text-amber-800" : "text-muted"}`}>{STATE_LABEL[x.status]}</span>
+                        <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${CHIP[x.status]}`}>{STATE_LABEL[x.status]}</span>
                       </Link>
                     </li>
                   ))}
@@ -121,7 +149,8 @@ function Weeks({ o, h }: { o: string; h: Home }) {
 
 function CourseHome({ o }: { o: string }) {
   const q = useQuery(`home:${o}`, () => call<Home>("GET", `/api/v1/me/home?offering_id=${o}`));
-  if (q.loading) return <Loading />;
+  const rd = useQuery(`readiness:${o}`, () => call<Readiness>("GET", `/api/v1/offerings/${o}/readiness`));
+  if (q.loading || rd.loading) return <Loading />;
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   const h = q.data!;
   return (
@@ -132,11 +161,14 @@ function CourseHome({ o }: { o: string }) {
       </p>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0">
-          <ContinueCard o={o} h={h} />
+          <ReadinessCard o={o} r={rd.data} />
+          {!pending(rd.data) && <TodayHero o={o} h={h} />}
           <Weeks o={o} h={h} />
         </div>
         <aside className="space-y-4">
+          {h.game && <DailyQuest g={h.game} />}
           <ProgressCard h={h} />
+          {h.game && <Badges g={h.game} />}
           <SideLinks o={o} h={h} />
         </aside>
       </div>

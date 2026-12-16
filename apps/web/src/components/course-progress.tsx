@@ -1,4 +1,5 @@
 "use client";
+import type { Game } from "@/components/game-ui";
 import { STATE_LABEL, type TopicState } from "@/components/ladder";
 
 export type Topic = { node: string; name: string; co: string | null; status: TopicState; passed: number; stopped_at: string | null };
@@ -8,6 +9,8 @@ export type Home = {
   next: (Topic & { week: string }) | null;
   weeks: { id: string; name: string; module: string; topics: Topic[] }[];
   counts: Record<TopicState | "total", number>; due: number;
+  activity?: { streak: number; week: { date: string; answers: number }[] };
+  game?: Game;
 };
 
 /** Progress colours: one teal family for levels passed, the marker yellow for "practise again", neutral for not yet. */

@@ -2,10 +2,11 @@
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Briefcase, ChevronDown, FileText, Footprints, GraduationCap, HelpCircle, Layers, LayoutGrid, type LucideIcon, Network, PencilLine, PenTool,
+import { ArrowLeft, Briefcase, ChevronDown, FileText, Footprints, GraduationCap, HelpCircle, Layers, LayoutGrid, type LucideIcon, PencilLine, PenTool,
   PlayCircle, Presentation, Printer, Rows3, Table, Terminal, Users, BookOpen } from "lucide-react";
-import { AppSim, CountTable, Flashcards, MindMap, type Pos, Printable, RowMatch, type SlideItem, SlidesPlayer, Steps, TextActivity, Trace } from "@/components/alternatives";
+import { AppSim, CountTable, Flashcards, type Pos, Printable, RowMatch, type SlideItem, SlidesPlayer, Steps, TextActivity, Trace } from "@/components/alternatives";
 import { HelpDialog, type Option, type Suggestion } from "@/components/help-dialog";
+import { NotesGlance } from "@/components/infographics";
 import { type Example, type Lesson, LessonView, type Marks } from "@/components/lesson-view";
 import { PracticePanel } from "@/components/practice-panel";
 import { StudentShell } from "@/components/shell";
@@ -24,12 +25,12 @@ type NodeAssets = { is_demo: boolean;
 const MAX_MARKS = 25; // a position row stays small (the API caps it at 4,000 characters)
 const LABEL: Record<string, string> = {
   lesson: "Notes", slides: "Slides", row_simulation: "Match rows", count_table: "Denominators", flashcards: "Flashcards", trace: "Step trace",
-  mindmap: "Mind map", whiteboard: "Whiteboard", story: "Story", roleplay: "Role-play", case: "Case", application_sim: "Try it in SQL", printable: "Printable",
+  whiteboard: "Whiteboard", story: "Story", roleplay: "Role-play", case: "Case", application_sim: "Try it in SQL", printable: "Printable",
   videos: "Videos", check: "Practise",
 };
 const ICON: Record<string, LucideIcon> = {
   lesson: FileText, slides: Presentation, videos: PlayCircle, check: PencilLine, row_simulation: Rows3, count_table: Table, flashcards: Layers, trace: Footprints,
-  mindmap: Network, whiteboard: PenTool, story: BookOpen, roleplay: Users, case: Briefcase, application_sim: Terminal, printable: Printer,
+  whiteboard: PenTool, story: BookOpen, roleplay: Users, case: Briefcase, application_sim: Terminal, printable: Printer,
 };
 /** Always shown; every other way to learn sits under "More ways to learn". */
 const MAIN = ["lesson", "slides", "videos", "check"];
@@ -166,6 +167,7 @@ function LessonPage() {
             <span className="px-2 text-muted">Depth</span>
             {lessons.map((l) => <button key={l.id} aria-pressed={l.id === lesson.id} onClick={() => setLevel(l.level)}
               className={`rounded-full px-3 py-1.5 font-semibold ${l.id === lesson.id ? "bg-ink text-white" : "text-muted hover:text-ink"}`}>{DEPTH[l.level] ?? l.level}</button>)}</div>}
+          <NotesGlance lesson={lesson.content as Lesson} />
           <LessonView key={lesson.id} lesson={lesson.content} lang={lesson.language} study={{
             topic: d.node.name, marks, onMark, onAnother: askHelp, examples: lesson.language === "en" ? d.examples ?? [] : [],
             askHref: (quote) => `/ask?offering=${offering}&node=${encodeURIComponent(node)}&quote=${encodeURIComponent(quote)}` }} /></> : <p className="text-muted">Notes for this concept are still being reviewed.</p>)}
@@ -177,7 +179,6 @@ function LessonPage() {
         {alt?.method === "count_table" && <CountTable content={alt.content as never} pos={pos} onPos={onPos} />}
         {alt?.method === "flashcards" && <Flashcards content={alt.content as never} assetId={alt.id} offeringId={offering} pos={pos} onPos={onPos} />}
         {alt?.method === "trace" && <Trace content={alt.content as never} pos={pos} onPos={onPos} />}
-        {alt?.method === "mindmap" && <MindMap content={alt.content as never} />}
         {alt?.method === "whiteboard" && <Steps content={alt.content as never} pos={pos} onPos={onPos} />}
         {alt && ["story", "roleplay", "case"].includes(alt.method) && <TextActivity content={alt.content as never} pos={pos} onPos={onPos} />}
         {alt?.method === "application_sim" && <AppSim content={alt.content as never} assetId={alt.id} offeringId={offering} pos={pos} onPos={onPos} />}

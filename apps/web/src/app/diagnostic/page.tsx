@@ -49,7 +49,7 @@ function ResultView({ o, r, names }: { o: string; r: Result; names: Record<strin
         <p className="mt-3 text-xs text-muted">This check is not graded. It only chooses where to start, and you can still open any notes.</p>
       </Card>
       <div className="flex flex-wrap gap-2"><Link href={back} className="inline-flex min-h-11 items-center rounded-xl border border-line bg-white px-4 font-semibold">Back to {names[r.return_to.node] ?? r.return_to.node}</Link>
-        <Link href={`/study/${o}?node=${r.return_to.node}`} className="inline-flex min-h-11 items-center rounded-xl px-4 font-semibold text-teal">Open the map</Link></div>
+        <Link href={`/study/${o}?node=${r.return_to.node}`} className="inline-flex min-h-11 items-center rounded-xl px-4 font-semibold text-teal">See all topics</Link></div>
     </div>
   );
 }
