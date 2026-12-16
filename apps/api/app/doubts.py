@@ -15,6 +15,7 @@ from app.models import Asset, CourseVersion, Faq, SourceDocument, SourcePage
 STOP = set("a an the is are was were be to of in on for and or what why how does do did i my me it this that with from by as at can "
            "you your we our when which who whom there their than then so if not no".split())
 FAQ_MATCH, NOTES_MATCH, AI_FLOOR = 0.5, 0.5, 0.25
+LOCAL_GROUNDED = 0.3  # share of a local model's answer words found in the passages it cites
 CLEARED = ("owned", "licensed", "open")
 LESSON_PARTS = ("what", "why", "analogy", "failure_mode", "industry_task", "solution")
 
@@ -113,6 +114,8 @@ def answer(db: Session, *, tenant_id, user_id, vid, course_id, node: str | None,
             d = r.data or {}
             cites = [c for c in d.get("citations", []) if c in labels]
             ok = r.status == "ok" and bool(d.get("supported")) and bool(cites) and not r.issues
+            if ok and r.provider == "local":  # a small model may answer from memory and still "cite": keep only what the cited text backs
+                ok = coverage(d.get("answer", ""), " ".join(sp["text"] for sp in spans if sp["id"] in cites)) >= LOCAL_GROUNDED
             if ok:
                 f = Faq(tenant_id=tenant_id, version_id=vid, node_id=node, language=language, question=q, answer=d["answer"], origin="generated",
                         status="draft", supported=True, owner_id=user_id, citations=[{"id": c, "label": labels[c]} for c in cites],
@@ -134,3 +137,83 @@ def deidentified(text: str, names: list[str]) -> bool:
     """A question may enter the shared FAQ only without the asker's name, email or roll number."""
     t = text.casefold()
     return not any(n and len(n) > 2 and n.casefold() in t for n in names) and not re.search(r"[\w.+-]+@[\w-]+\.\w+|\b\d{2}[a-z]{2,4}\d{3,}\b", t)
+
+
+MIN_TRAIN = 300  # approved questions and answers wanted before a fine-tune is worth the time
+
+
+def training_counts(db: Session, vid) -> dict:
+    p = pairs(db, vid)
+    n = len(p["faq"]) + len(p["notes"])
+    return {"faq_pairs": len(p["faq"]), "notes_pairs": len(p["notes"]), "pairs": n, "wanted": MIN_TRAIN, "ready": n >= MIN_TRAIN}
+
+
+def learning(db: Session, offering_id, vid) -> dict:
+    """How the Ask Teacher assistant improves: what it has learned (approved answers), what it is waiting on, the
+    questions asked again and again that no approved answer covers yet, and the size of the training set."""
+    from app.models import Doubt
+    fq = list(db.scalars(select(Faq).where(Faq.version_id == vid, Faq.status != "retired")))
+    approved = [f for f in fq if f.status == "approved"]
+    ds = list(db.scalars(select(Doubt).where(Doubt.offering_id == offering_id).order_by(Doubt.created_at.desc()).limit(500)))
+    asked = [(d, next((m["text"] for m in d.messages if m["role"] == "learner"), "")) for d in ds]
+    groups: list[dict] = []
+    for d, q in asked:
+        if not q or any(f.status == "approved" and jaccard(q, f.question) >= FAQ_MATCH for f in fq):
+            continue  # already covered by an approved answer
+        g = next((g for g in groups if jaccard(q, g["question"]) >= 0.4), None)
+        if g:
+            g["count"] += 1
+        else:
+            groups.append({"question": q, "count": 1, "node_id": d.node_id})
+    from app import manner
+    from app.models import Enrollment
+    ids = list(db.scalars(select(Enrollment.user_id).where(Enrollment.offering_id == offering_id, Enrollment.status == "active")))
+    students = manner.class_summary(manner.rows_for(db, vid, user_ids=ids), (datetime.now(UTC) + manner.IST).date())
+    return {"students": students, "approved": len(approved), "drafts": sum(f.status == "draft" for f in fq), "doubts": len(ds),
+            "waiting": sum(d.status == "awaiting_faculty" for d in ds),
+            "weak": [{"id": str(f.id), "question": f.question, "helpful": f.helpful, "not_helpful": f.not_helpful}
+                     for f in approved if f.not_helpful > f.helpful],
+            "repeated": sorted((g for g in groups if g["count"] >= 2), key=lambda g: -g["count"])[:10],
+            "training": training_counts(db, vid)}
+
+
+SYSTEM_MSG = "Answer the learner's question from the approved course material. Be short and plain. If the material does not cover it, say so."
+
+
+def notes_pairs(db: Session, vid) -> list[dict]:
+    """Question and answer pairs written from approved lessons by fixed templates (no model): what a topic is, why it matters,
+    the picture that explains it, the usual mistakes, and each key term. The answer is the lesson's own text."""
+    from app.models import KnowledgeNode
+    names = {n.external_id: n.name for n in db.scalars(select(KnowledgeNode).where(KnowledgeNode.version_id == vid))}
+    out = []
+    for a in db.scalars(select(Asset).where(Asset.version_id == vid, Asset.status == "approved", Asset.kind == "lesson", Asset.language == "en")):
+        c, topic = a.content or {}, names.get(a.node_id, a.node_id)
+        asks = ((f"What is {topic}?", "what"), (f"Why does {topic} matter?", "why"),
+                (f"Is there a picture or analogy that explains {topic}?", "analogy"), (f"What goes wrong when people use {topic}?", "failure_mode"))
+        for q, key in asks:
+            if isinstance(c.get(key), str) and len(c[key]) > 20:
+                out.append({"q": q, "a": c[key], "src": f"lesson:{a.node_id}:{key}"})
+        for m in c.get("mistakes") or []:
+            if m.get("mistake"):
+                fix = f" Fix: {m['fix']}" if m.get("fix") else ""
+                out.append({"q": f"What is a common mistake with {topic}?", "a": m["mistake"] + fix, "src": f"lesson:{a.node_id}:mistake"})
+        for t in c.get("key_terms") or []:
+            if t.get("term") and t.get("meaning"):
+                out.append({"q": f"What does {t['term']} mean?", "a": t["meaning"], "src": f"lesson:{a.node_id}:term"})
+    return out
+
+
+def pairs(db: Session, vid) -> dict:
+    """Everything a fine-tune would learn from: teacher-approved answers first, then the approved notes."""
+    rows = db.scalars(select(Faq).where(Faq.version_id == vid, Faq.status == "approved").order_by(Faq.created_at))
+    faq = [{"q": f.question, "a": f.answer, "src": f"faq:{f.origin}"} for f in rows if f.supported or f.origin in ("curated", "faculty")]
+    return {"faq": faq, "notes": notes_pairs(db, vid)}
+
+
+def training_set(db: Session, vid, split: str | None = None) -> str:
+    """Chat-style JSONL. split=valid is every 10th pair (held out to compare a tuned model); train is the rest; none is everything."""
+    import json
+    every = [*pairs(db, vid)["faq"], *pairs(db, vid)["notes"]]
+    rows = [r for i, r in enumerate(every) if split is None or (i % 10 == 9) == (split == "valid")]
+    return "".join(json.dumps({"messages": [{"role": "system", "content": SYSTEM_MSG}, {"role": "user", "content": r["q"]},
+                                            {"role": "assistant", "content": r["a"]}]}, ensure_ascii=False) + "\n" for r in rows)

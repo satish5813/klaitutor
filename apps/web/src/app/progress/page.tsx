@@ -6,6 +6,7 @@ import { ArrowRight, CalendarClock, ChevronDown, Compass, History, RotateCcw } f
 import { type Home, ProgressCard } from "@/components/course-progress";
 import { Ladder, STATE_LABEL } from "@/components/ladder";
 import { Badges, LevelBar } from "@/components/game-ui";
+import { MannerCard } from "@/components/manner-card";
 import { Ring } from "@/components/ring";
 import { StudentHero } from "@/components/student-hero";
 import { Empty, ErrorState, Loading, StatusPill } from "@/components/ui";
@@ -117,6 +118,7 @@ function CoursePlan({ o, picker }: { o: string; picker?: React.ReactNode }) {
         <aside className="space-y-4">
           <ProgressCard h={h} />
           {h.game && <Badges g={h.game} />}
+          <MannerCard o={o} />
           {p.next && p.goal && (
             <section className="rounded-3xl bg-ink p-5 text-white">
               <p className="flex items-center gap-2 text-sm font-semibold text-marker"><Compass aria-hidden="true" size={16} />Suggested next</p>

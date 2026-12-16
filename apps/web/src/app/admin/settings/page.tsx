@@ -11,9 +11,9 @@ type Prov = { model: string | null; key_set: boolean; key_hint: string | null; k
 type Ai = { mode: string; gemini: Prov; openai: Prov; last_test: { ok?: boolean; message?: string; at?: string };
   checks: { key: string; label: string; ok: boolean }[]; live_ready: boolean; price?: { input_token?: string; output_token?: string } };
 const MODES = [
-  ["off", "Off", "No AI. Build gives blank lessons with your PDF passages beside them; faculty write everything."],
+  ["off", "Off", "No AI. Build gives blank lessons with your PDF passages beside them; your team writes everything."],
   ["fixture", "Sample drafts (practice)", "Placeholder drafts marked as samples, so you can practise the whole flow. No AI, no cost."],
-  ["live", "On", "Real drafts from your provider. Every draft still needs faculty review before students see it."],
+  ["live", "On", "Real drafts from your provider. Every draft still needs a teacher's review before students see it."],
 ];
 const FIX: Record<string, string> = { budget: "/admin/costs" };
 const fmt = (x?: string) => (x ? Number(x).toLocaleString("en-IN", { maximumFractionDigits: 2 }) : "");

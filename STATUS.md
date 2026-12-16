@@ -1117,3 +1117,35 @@ adapter stays in place, unused unless configured.
   navy hero. Coursework tabs are four columns on phones.
 - Flashcards need approved cards in the learner's course version. The demo course version Asha uses has none (they exist in another
   version), so that screen was checked with browser-only fake data.
+
+## Ask Teacher assistant: free local model, how it learns, how learners answer (2026-12-16)
+- **Local model for doubt drafts (optional, off by default).** Set `LOCAL_LLM_MODEL` (and `LOCAL_LLM_URL`, default Ollama on this
+  machine) and, with AI mode Live, doubts are drafted by that model: no cost, no budget entry, nothing leaves the server.
+  Only the `doubts` template may use it. The answer must fit the schema and cite passages that really are in the evidence,
+  otherwise it goes to a teacher; if the model is unreachable the question goes to a teacher (never to a paid call).
+- **How the assistant learns:** a teacher answers a doubt and shares it as an FAQ, and the next learner who asks gets it at once.
+  No model trains on learners' questions by itself. `GET /faculty/offerings/{o}/assistant` shows answers kept, waiting, drafts,
+  repeated questions with no approved answer yet, unhelpful answers, and the training-set size (300 approved answers wanted before a
+  fine-tune is worth trying). `/assistant/training-set` exports approved, name-free answers as chat JSONL (audited).
+- **How learners answer (`manner-v1`, `app/manner.py`):** counts and fixed rules from a learner's own scored practice and quiz
+  answers: right with and without hints, by kind of question, common slips, active days, up to three plain suggestions that say what
+  they saw. It needs 10 answers before it concludes anything, guesses no feelings, never changes a mark. A learner sees their own
+  (`GET /me/manner`, Progress page); teachers see class totals only once 3 learners have answered. Timed-test answers are left out.
+- Tests: `test_50_assistant.py`.
+
+## "I didn't understand" via the local model; admin SLM tab; notes in the training set (2026-12-16)
+- **Explain it again** (`POST /me/explain`, button in the "I didn't understand" dialog): the local model explains the topic, or the marked part,
+  in simpler words with a different small example, from this release's approved notes only. Local model only: with none set it says
+  unavailable and never falls back to a paid call. The answer must cite passages that exist and be backed by them (at least 30% of its words
+  in the cited text); otherwise the learner is pointed to the existing options. Private, unsaved, labelled "not checked by a teacher".
+  It never picks what to do next and never touches a mark. `/me/help` carries `explain: true/false`.
+- **Admin SLM tab** (`/admin/slm`, admin and coordinator): the local model (running, installed), the paid mode, where it is used and never
+  used, the training data for a class (approved answers, pairs from approved notes), downloads (`train`, `valid` held out every 10th pair,
+  everything), the training parameters (LoRA, 16 layers, batch 2, lr 1e-5, 3 epochs, 1024 tokens, answer-only loss, promote only if better
+  on held-out and still grounded) and the MLX command. Nothing trains by itself.
+- **Notes as training data:** each approved lesson becomes pairs by fixed templates (what it is, why it matters, analogy, what goes wrong,
+  common mistakes, key terms). The demo class gives 432 pairs.
+- Admin-facing wording no longer says "Faculty desk"; the questions page honours `?offering=`.
+- **Spend note:** while demoing, one doubt scored just above the AI floor and made one paid Gemini call (₹1.09, 12:32). Enabling
+  `LOCAL_LLM_MODEL` makes doubts use the local model instead; until then any such doubt can cost.
+- Tests: `test_50_assistant.py` (explain again, grounding, split, SLM tab).

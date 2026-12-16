@@ -2,19 +2,20 @@
 import uuid
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
-from app import doubts
+from app import aiconfig, doubts
+from app.config import settings
 from app.db import get_db
 from app.errors import ApiError, not_found
 from app.models import CourseVersion, Doubt, Faq, Offering, User
 from app.routes.help import controlled_in_progress
 from app.routes.study import _node, learner_version
-from app.security import Principal, audit, current_principal, load_offering
+from app.security import Principal, audit, current_principal, load_offering, require
 
 router = APIRouter(tags=["doubts"])
 LANG = "^(en|te)$"
@@ -191,6 +192,41 @@ def faculty_doubts(offering_id: uuid.UUID, status: str | None = None, db: Sessio
     return {"doubts": [_view(d, True, db) for d in db.scalars(q.order_by(Doubt.updated_at.desc()).limit(100))],
             "drafts": [{"id": str(f.id), "question": f.question, "answer": f.answer, "citations": f.citations, "supported": f.supported,
                         "node_id": f.node_id, "language": f.language} for f in drafts]}
+
+
+@router.get("/faculty/offerings/{offering_id}/assistant")
+def assistant_learning(offering_id: uuid.UUID, db: Session = Depends(get_db), p: Principal = Depends(current_principal)):
+    """How the Ask Teacher assistant learns: answers kept, questions waiting, repeats, and the training set."""
+    off = _staff_offering(db, p, offering_id)
+    out = doubts.learning(db, off.id, off.current_version_id)
+    out["model"] = {"local": settings.local_llm_model, "paid": "off" if aiconfig.get(db, p.tenant_id).mode == "off" else "on"}
+    return out
+
+
+@router.get("/faculty/offerings/{offering_id}/assistant/training-set")
+def assistant_training_set(offering_id: uuid.UUID, request: Request, split: str | None = None, db: Session = Depends(get_db),
+                           p: Principal = Depends(current_principal)):
+    if split not in (None, "train", "valid"):
+        raise ApiError(422, "bad_split", "split is train or valid")
+    off = _staff_offering(db, p, offering_id)
+    audit(db, request, p, "assistant.export_training_set", "offering", off.id, split=split)
+    db.commit()
+    return Response(doubts.training_set(db, off.current_version_id, split), media_type="application/x-ndjson",
+                    headers={"content-disposition": f'attachment; filename="{split or "all"}.jsonl"'})
+
+
+@router.get("/admin/slm")
+def admin_slm(offering_id: uuid.UUID | None = None, db: Session = Depends(get_db), p: Principal = Depends(require("admin", "coordinator"))):
+    """The SLM tab: the local model, the paid model's mode, the training data for a class, and the training settings."""
+    from app import slm
+    out = {"local": slm.status(), "ai_mode": aiconfig.get(db, p.tenant_id).mode,
+           "parameters": [{"name": n, "value": v, "meaning": m} for n, v, m in slm.PARAMETERS]}
+    if offering_id:
+        off = _staff_offering(db, p, offering_id)
+        t = doubts.training_counts(db, off.current_version_id)
+        steps = max(30, 3 * round(0.9 * t["pairs"]) // 2)
+        out |= {"training": t, "steps": steps, "command": slm.command(steps)}
+    return out
 
 
 def _names(db: Session, user_id) -> list[str]:

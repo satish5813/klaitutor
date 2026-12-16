@@ -175,6 +175,19 @@ def _openai(key: str, model: str, system: str, user: str, max_output: int) -> tu
                                                    "output": u.get("completion_tokens", 0)}, j.get("id") or f"openai-{uuid.uuid4()}"
 
 
+LOCAL_OK = ("doubts",)  # what a small local model may draft; the answer still needs citations that exist in the evidence
+
+
+def _local(model: str, system: str, user: str, max_output: int, schema: dict) -> tuple[str, dict, str]:
+    """Ollama on this machine. The answer must fit the template schema; nothing is billed and nothing leaves the server."""
+    r = httpx.post(f"{settings.local_llm_url}/api/chat", timeout=max(settings.model_timeout_s, 120),
+                   json={"model": model, "stream": False, "format": schema, "options": {"temperature": 0.1, "num_predict": max_output},
+                         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]})
+    r.raise_for_status()
+    j = r.json()
+    return j["message"]["content"], {"input": j.get("prompt_eval_count", 0), "output": j.get("eval_count", 0)}, f"local-{uuid.uuid4()}"
+
+
 def prices(db: Session, tenant_id, provider: str, model: str) -> dict[str, ProviderPrice]:
     rows = db.scalars(select(ProviderPrice).where(ProviderPrice.tenant_id == tenant_id, ProviderPrice.provider == provider,
                                                   ProviderPrice.model == model, ProviderPrice.effective_from <= date.today())
@@ -233,7 +246,14 @@ def generate(db: Session, *, tenant_id, template: str, inputs: dict, spans: list
     system, user = build_prompt(template, inputs, spans)
     span_ids = {str(s["id"]) for s in spans}
     started = time.monotonic()
-    if c.mode == "fixture":
+    local = settings.local_llm_model if c.mode == "live" and template in LOCAL_OK and not reviewer else None
+    if local:
+        provider, model, res, cost_paise = "local", local, None, Decimal(0)
+        try:
+            raw, usage, req_id = _local(local, system, user, t["max_output"], t["schema"].model_json_schema())
+        except httpx.HTTPError:
+            raise AiUnavailable("The local model is not reachable")
+    elif c.mode == "fixture":
         raw, usage, req_id, provider, model, cost_paise, res = _fixture(template, inputs, spans), {}, f"fixture-{uuid.uuid4()}", \
             "fixture", "fixture", Decimal(0), None
     else:

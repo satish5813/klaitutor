@@ -1,18 +1,46 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Sparkles } from "lucide-react";
 import { Button } from "@/components/ui";
+import { call } from "@/lib/api";
 
 export type Option = { method: string; title: string; duration_min: number | null; asset_id: string };
 export type Suggestion = {
   hold: boolean; reason: string; primary: Option | null; alternatives: Option[]; quick: { key: string; available: boolean; reason: string | null }[];
-  decision_id: string | null; action?: string; target?: string; node?: string; target_name?: string | null;
+  decision_id: string | null; explain?: boolean; action?: string; target?: string; node?: string; target_name?: string | null;
 };
 const QUICK: Record<string, string> = { simpler: "Simpler explanation", example: "Show a worked example", telugu: "Read it in Telugu", slower: "Slower speech", doubt: "Ask a doubt", check: "Check myself" };
 
 /** Native <dialog>: focus is trapped, Escape closes, and focus returns to the button that opened it. */
-export function HelpDialog({ s, onClose, onMethod, onQuick, targetHref }: {
-  s: Suggestion | null; onClose: (dismissed: boolean) => void; onMethod: (o: Option) => void; onQuick: (k: string) => void; targetHref?: (node: string) => string;
+type Explained = { available?: boolean; ok?: boolean; answer?: string; worked_example?: string; check_question?: string; citations?: string[]; note?: string };
+
+/** The small model on this server explains the topic again from the approved notes; never the paid model. */
+function ExplainAgain({ offering, node }: { offering: string; node: string }) {
+  const [r, setR] = useState<Explained>();
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true); setR(undefined);
+    try { setR(await call<Explained>("POST", "/api/v1/me/explain", { offering_id: offering, node_id: node })); }
+    catch { setR({ ok: false }); } finally { setBusy(false); }
+  };
+  return (
+    <div className="mt-4 rounded-xl border border-line p-3">
+      <Button className="rounded-full" aria-busy={busy} disabled={busy} onClick={go}><Sparkles aria-hidden="true" size={16} />{busy ? "Writing a simpler version…" : "Explain it again, simply"}</Button>
+      {r && !r.ok && <p role="status" className="mt-2 text-sm text-muted">I could not explain this well enough from your notes. Please use one of the options below.</p>}
+      {r?.ok && (
+        <div role="status" className="mt-3 space-y-2 text-sm">
+          <p>{r.answer}</p>
+          {r.worked_example && <p><b>For example:</b> {r.worked_example}</p>}
+          {r.check_question && <p><b>Check yourself:</b> {r.check_question}</p>}
+          <p className="text-xs text-muted">From: {r.citations?.join(", ")}. {r.note}</p>
+        </div>)}
+    </div>
+  );
+}
+
+export function HelpDialog({ s, offering, onClose, onMethod, onQuick, targetHref }: {
+  offering?: string; s: Suggestion | null; onClose: (dismissed: boolean) => void; onMethod: (o: Option) => void; onQuick: (k: string) => void; targetHref?: (node: string) => string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -34,6 +62,7 @@ export function HelpDialog({ s, onClose, onMethod, onQuick, targetHref }: {
           {s.action && ["probe", "remediate"].includes(s.action) && s.target && s.target !== s.node && (
             <p className="mt-2 rounded-lg bg-canvas p-2 text-sm">Suggested next: a quick look at <b>{s.target_name ?? s.target}</b>.
               {targetHref && <> <Link className="font-semibold text-teal underline" href={targetHref(s.target)}>Open {s.target_name ?? s.target}</Link></>}</p>)}
+          {s.explain && offering && s.node && <ExplainAgain key={s.node} offering={offering} node={s.node} />}
           {s.primary && (
             <div className="mt-4 rounded-xl border-2 border-teal bg-teal/5 p-3">
               <p className="text-xs font-bold uppercase text-teal">Suggested</p>

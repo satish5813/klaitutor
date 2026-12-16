@@ -5,7 +5,7 @@ import { useContext, useEffect, type ReactNode } from "react";
 import { api } from "@/lib/api";
 import { LocaleCtx, useT } from "@/lib/i18n";
 import { hasRole, homeFor, isStaff, useSession } from "@/lib/session";
-import { BookOpen, ChartNoAxesColumn, ClipboardList, GraduationCap, House, LogOut, MessageCircleQuestion, PencilLine, Settings, Users, type LucideIcon } from "lucide-react";
+import { BookOpen, Brain, ChartNoAxesColumn, ClipboardList, GraduationCap, House, LogOut, MessageCircleQuestion, PencilLine, Settings, Users, type LucideIcon } from "lucide-react";
 import { BrandMark, FACETS, PRODUCT } from "./brand";
 import { Loading } from "./ui";
 
@@ -22,7 +22,7 @@ type NavLink = { href: string; label: string; roles: string[] };
 type NavItem = NavLink & { match: RegExp; icon: LucideIcon; children?: NavLink[] };
 const STAFF = ["admin", "coordinator", "faculty", "auditor"];
 const OFFICE = ["admin", "coordinator", "auditor"];
-/** Six places, in the order work happens. A section's own pages show under it while you are in it. */
+/** Seven places, in the order work happens. A section's own pages show under it while you are in it. */
 const ADMIN_NAV: NavItem[] = [
   { href: "/admin", label: "Home", roles: STAFF, icon: House, match: /^\/admin$/ },
   { href: "/admin/courses", label: "Courses", roles: STAFF, icon: BookOpen, match: /^\/admin\/(courses|outcomes|graph|build|material|studio|bank|review|sources)/ },
@@ -30,7 +30,7 @@ const ADMIN_NAV: NavItem[] = [
     { href: "/admin/directory", label: "Students & classes", roles: OFFICE },
     { href: "/admin/people", label: "People & roles", roles: OFFICE }] },
   { href: "/faculty", label: "Teaching", roles: STAFF, icon: GraduationCap, match: /^\/faculty/, children: [
-    { href: "/faculty", label: "Faculty desk", roles: ["faculty", "coordinator", "admin"] },
+    { href: "/faculty", label: "Learner questions", roles: ["faculty", "coordinator", "admin"] },
     { href: "/faculty/students", label: "Student performance", roles: STAFF },
     { href: "/faculty/grading", label: "Grading", roles: STAFF },
     { href: "/faculty/tests", label: "Tests & results", roles: STAFF },
@@ -41,6 +41,7 @@ const ADMIN_NAV: NavItem[] = [
     { href: "/reports/attainment", label: "Attainment", roles: STAFF },
     { href: "/management", label: "Management", roles: OFFICE },
     { href: "/admin/costs", label: "Costs", roles: OFFICE }] },
+  { href: "/admin/slm", label: "SLM", roles: ["admin", "coordinator"], icon: Brain, match: /^\/admin\/slm/ },
   { href: "/admin/settings", label: "Settings", roles: OFFICE, icon: Settings, match: /^\/(admin\/(settings|models|proctoring)|integrations)/, children: [
     { href: "/admin/settings", label: "AI setup", roles: OFFICE },
     { href: "/admin/models", label: "Models & usage", roles: ["admin"] },

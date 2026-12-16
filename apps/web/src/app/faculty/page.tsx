@@ -1,6 +1,8 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
+import { AssistantLearning } from "@/components/assistant-learning";
 import { AdminShell } from "@/components/shell";
 import { StudentsCard } from "@/components/students-card";
 import { Badge, Button, Card, Empty, ErrorState, inputCls, Loading, PageHeader } from "@/components/ui";
@@ -99,19 +101,24 @@ function Classes() {
   );
 }
 
-export default function Page() {
+function Inner() {
   const offs = useQuery("faculty-offerings", () => call<Off[]>("GET", "/api/v1/faculty/offerings"));
   const [pick, setPick] = useState<string>();
-  const o = pick ?? offs.data?.[0]?.id;
+  const linked = useSearchParams().get("offering");
+  const o = pick ?? linked ?? offs.data?.[0]?.id;  // the dashboard links here with ?offering=
   return (
     <AdminShell>
-      <PageHeader eyebrow="Teaching" title="Questions from learners" lead="Questions the course material could not answer, and draft answers to check before learners see them.">
+      <PageHeader eyebrow="Teaching" title="Questions from learners" lead="Questions the course material could not answer, draft answers to check before learners see them, and how the assistant is learning.">
         {(offs.data?.length ?? 0) > 1 && <select aria-label="Offering" className="rounded-lg border border-line bg-white px-2 py-1" value={o} onChange={(e) => setPick(e.target.value)}>
           {offs.data!.map((x) => <option key={x.id} value={x.id}>{x.title}{x.waiting ? ` (${x.waiting} waiting)` : ""}</option>)}</select>}
       </PageHeader>
       <div className="mb-4 max-w-md"><StudentsCard href="/faculty/students" /></div>
       <Classes />
-      {offs.loading ? <Loading /> : offs.error ? <ErrorState error={offs.error} /> : !o ? <Empty title="No offerings">You are not assigned to any offering.</Empty> : <Desk key={o} o={o} />}
+      {offs.loading ? <Loading /> : offs.error ? <ErrorState error={offs.error} /> : !o ? <Empty title="No offerings">You are not assigned to any offering.</Empty> : <><AssistantLearning key={`al:${o}`} o={o} /><Desk key={o} o={o} /></>}
     </AdminShell>
   );
+}
+
+export default function Page() {
+  return <Suspense fallback={<Loading />}><Inner /></Suspense>;
 }

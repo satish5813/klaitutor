@@ -12,7 +12,7 @@ type M = {
   backlog: Record<string, number>; retention: Record<string, number>; interventions: Record<string, number>;
 };
 const r = (x: string | number | null) => (x === null ? "—" : rupees(Number(x)));
-const BACKLOG: Record<string, string> = { doubts_waiting: "Questions waiting for faculty", submissions_to_grade: "Submissions to grade", content_to_review: "Material to review",
+const BACKLOG: Record<string, string> = { doubts_waiting: "Questions waiting for a teacher", submissions_to_grade: "Submissions to grade", content_to_review: "Material to review",
   vivas_to_approve: "Vivas to approve", session_reviews_open: "Session reviews open", interventions_open: "Inbox items open" };
 const RET: Record<string, string> = { schedules: "Concepts on a recall schedule", due_now: "Recalls due now", overdue_week: "Overdue by a week or more", reminders_30d: "Reminders in the last 30 days" };
 
@@ -34,7 +34,7 @@ export default function Page() {
         <Tile label="Per active learner" value={r(m.spend.per_learner_paise)} hint={`${m.learners} learners · planning figure ${r(m.planning.per_learner_year_paise)} a year`} />
         <Tile label="Per verified skill" value={r(m.spend.per_verified_skill_paise)} hint={`${m.spend.verified_skills} verified concept skills`} />
         <Tile label="Answers from approved material" value={m.reuse.reusable_share_pct === null ? "—" : `${m.reuse.reusable_share_pct}%`}
-          hint={`${m.reuse.answers_from_approved_material} reused · ${m.reuse.answers_drafted_by_ai} AI drafts · ${m.reuse.sent_to_faculty} to faculty`} />
+          hint={`${m.reuse.answers_from_approved_material} reused · ${m.reuse.answers_drafted_by_ai} AI drafts · ${m.reuse.sent_to_faculty} to a teacher`} />
       </div>
       {m.spend.note && <p className="mt-2 text-xs text-muted">{m.spend.note}</p>}
       <p className="mt-1 text-xs text-muted">{m.planning.note}</p>

@@ -140,7 +140,7 @@ function LessonPage() {
             <GraduationCap aria-hidden="true" size={17} />{t("Take the topic exam")}</Link>
         </div>
       </div>
-      <HelpDialog s={help && !help.hold ? help : null} onClose={closeHelp} onMethod={pickMethod} onQuick={quick} targetHref={(t) => `/study/${offering}/lesson/${t}`} />
+      <HelpDialog offering={offering} s={help && !help.hold ? help : null} onClose={closeHelp} onMethod={pickMethod} onQuick={quick} targetHref={(t) => `/study/${offering}/lesson/${t}`} />
       {help?.hold && <p role="status" className="mt-3 rounded-xl bg-surface p-3 text-sm">{help.reason}</p>}
       {rateNote && <p role="status" className="mt-2 text-sm text-muted">Speech will play slower (0.8×). Change it any time in the player.</p>}
       {tried && tried.method === format && (

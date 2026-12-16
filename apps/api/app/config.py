@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     openai_api_key: SecretStr | None = None
     openai_model: str | None = None
     model_timeout_s: float = 30
+    # A small model run on this machine (Ollama). Free and private: nothing leaves the server. Used for doubts only; unset = off.
+    local_llm_model: str | None = None
+    local_llm_url: str = "http://localhost:11434"
     model_max_retries: int = 2
     sso_enabled: bool = False
     sso_issuer: str | None = None

@@ -102,7 +102,7 @@ export default function Page() {
   return (
     <AdminShell>
       <PageHeader eyebrow="Budget" title="Costs and budgets" />
-      <p className="mb-4 rounded-xl bg-canvas p-3 text-sm">When a cap is reached or spending is switched off, learners keep unlimited practice, approved material and the faculty queue. Only optional model calls stop.</p>
+      <p className="mb-4 rounded-xl bg-canvas p-3 text-sm">When a cap is reached or spending is switched off, learners keep unlimited practice, approved material and the teacher queue. Only optional model calls stop.</p>
       <div className="space-y-4">
         <Card aria-label="Budgets"><h2 className="font-bold">Budgets and kill switches</h2>
           <div className="overflow-x-auto"><table className="mt-2 w-full text-left text-sm"><thead><tr className="text-xs text-muted"><th>Scope</th><th>Committed</th><th>Cap</th><th>Spending</th>{admin && <th />}</tr></thead>

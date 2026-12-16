@@ -165,6 +165,14 @@ def card_state(offering_id: uuid.UUID, asset_id: uuid.UUID, db: Session = Depend
     return _deck(db, p, vid, a)
 
 
+@router.get("/me/manner")
+def my_manner(offering_id: uuid.UUID, db: Session = Depends(get_db), p: Principal = Depends(current_principal)):
+    """How you answer, from your own practice and quiz answers (manner-v1): counts and plain suggestions, nothing guessed."""
+    from app import manner
+    _, vid = learner_version(db, p, offering_id)
+    return manner.summarize(manner.rows_for(db, vid, user_id=p.id).get(p.id, []), (datetime.now(UTC) + IST).date())
+
+
 class SqlTry(BaseModel):
     offering_id: uuid.UUID
     asset_id: uuid.UUID

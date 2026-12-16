@@ -100,11 +100,11 @@ test("staff: faculty desk, class evidence and attainment", async ({ page }) => {
   await a11y(page);
 });
 
-test("admin: six-item menu, course steps and AI setup", async ({ page }) => {
+test("admin: seven-item menu, course steps and AI setup", async ({ page }) => {
   await login(page, "admin@demo.example.org");
   await page.goto("/admin");
   const nav = page.getByRole("navigation", { name: "Staff" });
-  await expect(nav.getByRole("link")).toHaveText(["Home", "Courses", "People & classes", "Teaching", "Reports", "Settings"]);
+  await expect(nav.getByRole("link")).toHaveText(["Home", "Courses", "People & classes", "Teaching", "Reports", "SLM", "Settings"]);
   await a11y(page);
   await nav.getByRole("link", { name: "Courses" }).click();
   await expect(page.getByRole("link", { name: /DEMO-26BB1314E/ }).or(page.getByLabel(/Show hidden courses/)).first()).toBeVisible();

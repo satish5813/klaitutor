@@ -7,7 +7,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import rules
+from app import aiconfig, doubts, gateway, rules
+from app.config import settings
 from app.diagnostic import names_for
 from app.db import get_db
 from app.errors import ApiError
@@ -29,6 +30,12 @@ WHY = {
     "application_sim": "Building the real output on sample data is the closest thing to the job.",
     "printable": "A one-page summary you can keep beside you.",
 }
+
+
+class ExplainIn(BaseModel):
+    offering_id: uuid.UUID
+    node_id: str = Field(max_length=80)
+    quote: str | None = Field(None, max_length=300)  # the part they did not understand
 
 
 class HelpIn(BaseModel):
@@ -101,7 +108,52 @@ def help_me(body: HelpIn, db: Session = Depends(get_db), p: Principal = Depends(
     inp, _ = rules.gather(db, p.id, vid, body.node_id, now=datetime.now(UTC))
     out["avoid"] = [inp["last_method"], *inp["unhelpful_methods"]]
     db.commit()
-    return {"hold": False} | suggestion(db, vid, body.node_id, out, inp["recent_tags"])
+    return {"hold": False, "explain": local_explain_on(db, p)} | suggestion(db, vid, body.node_id, out, inp["recent_tags"])
+
+
+def local_explain_on(db: Session, p: Principal) -> bool:
+    """The small model on this server can explain a part again. Never the paid model: no spend without a decision."""
+    return bool(settings.local_llm_model) and aiconfig.get(db, p.tenant_id).mode == "live"
+
+
+@router.post("/me/explain")
+def explain_again(body: ExplainIn, db: Session = Depends(get_db), p: Principal = Depends(current_principal)):
+    """"I did not understand": the local model explains the topic, or the marked part, another way, from this release's approved notes
+    only. A private, unsaved draft; if it is not backed by the notes the learner is told to use the other options. It never picks what
+    to do next and never touches a mark."""
+    if load_offering(db, p, body.offering_id)[1] is None:
+        raise ApiError(403, "learners_only", "Only enrolled learners get explanations")
+    off, vid = learner_version(db, p, body.offering_id)
+    node = _node(db, vid, body.node_id)
+    if controlled_in_progress(db, p.id, off.id):
+        return {"hold": True, "reason": "Help is paused while a controlled test is open."}
+    if not local_explain_on(db, p):
+        return {"available": False}
+    topic = body.quote or node.name
+    ranked = doubts.rank(topic, doubts.passages(db, vid, body.node_id, "en"), body.node_id)[:4]
+    if not ranked:
+        return {"available": True, "ok": False}
+    spans = [{"id": x["id"], "text": x["text"]} for _, x in ranked]
+    labels = {x["id"]: x["label"] for _, x in ranked}
+    ask = f"Explain this again in simpler words, with a different small example: {topic}"
+    try:
+        r = gateway.generate(db, tenant_id=p.tenant_id, template="doubts", purpose="explain", course_id=off.course_id, spans=spans, user_id=p.id,
+                             inputs={"question": ask, "language": "en", "node": body.node_id})
+    except gateway.AiUnavailable:
+        return {"available": True, "ok": False}
+    d = r.data or {}
+    cites = [c for c in d.get("citations", []) if c in labels]
+    backed = coverage_ok(d.get("answer", ""), [x["text"] for x in spans if x["id"] in cites])
+    db.commit()
+    if r.status != "ok" or not d.get("supported") or not cites or r.issues or not backed:
+        return {"available": True, "ok": False}
+    note = "Written by a small model on this server from your approved notes. Your teacher has not checked it."
+    return {"available": True, "ok": True, "answer": d["answer"], "worked_example": d.get("worked_example", ""),
+            "check_question": d.get("check_question", ""), "citations": [labels[c] for c in cites], "note": note}
+
+
+def coverage_ok(answer: str, texts: list[str]) -> bool:
+    return doubts.coverage(answer, " ".join(texts)) >= doubts.LOCAL_GROUNDED
 
 
 @router.post("/me/method-feedback")
