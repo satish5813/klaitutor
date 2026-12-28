@@ -1440,3 +1440,4 @@ adapter stays in place, unused unless configured.
 
 ## SLM tab: animated cost story (2026-12-28)
 - The SLM tab's Overview opens with an animated four-step flow: cloud AI drafts the course (paid, by job), teachers approve it (note passages, question bank), the SLM learns it on this Mac (rows, steps, before/after score), students get local answers (₹0, with the estimated cloud cost avoided). A slider shows answer cost as monthly use grows (estimate, labelled). All numbers come from `/admin/slm`; `usage.by_purpose` now carries rupees and `material.bank` counts questions by type. Reduced motion is respected. Checked in the browser; tsc, eslint, ruff clean.
+- 2026-12-28 later: the four text cards became one landscape SVG diagram (five icon stages with coloured arrows and moving dots, and a dashed loop from students back to the teacher); hover on a stage for its detail. Same numbers, same slider.
