@@ -284,7 +284,7 @@ export function Trace({ content, pos, onPos }: Props<TraceT>) {
 }
 
 /* ------------------------------------------------------------------ mind map */
-type MindT = { title: string; center: string; branches: { label: string; children: string[] }[] };
+export type MindT = { title: string; center: string; branches: { label: string; children: string[] }[] };
 const BRANCH: [RegExp, typeof Lightbulb, string][] = [
   [/what it is$|^idea|definition/i, Lightbulb, "bg-teal-soft text-teal-strong"], [/used for|why|value/i, Briefcase, "bg-lavender text-lavender-strong"],
   [/how/i, Workflow, "bg-[#e6eefc] text-[#1d4ed8]"], [/example/i, ListChecks, "bg-[#e7f5ea] text-[#15803d]"],

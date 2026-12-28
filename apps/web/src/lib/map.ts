@@ -4,7 +4,7 @@ export type Action = { kind: string; node: string; reason: string; method?: stri
 export type MapNode = {
   id: string; kind: string; name: string; name_te: string | null; parent: string | null; week?: number; module?: number; co?: string; target_btl?: number;
   status?: Status; level?: number | null; evidence?: number; unmet?: string[]; unassessed?: string[];
-  assets?: { lessons: number; slides: number; alternatives: number; practice_items: number; diagnostic_items: number; telugu: number }; material?: "ready" | "partial" | "in_preparation"; action?: Action;
+  assets?: { lessons: number; slides: number; alternatives: number; practice_items: number; diagnostic_items: number; telugu: number }; demo_media?: { videos?: number; pictures?: number }; material?: "ready" | "partial" | "in_preparation"; action?: Action;
 };
 export type MapEdge = { source_id: string; target_id: string; type: string };
 export type MapData = {

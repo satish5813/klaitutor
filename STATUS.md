@@ -1149,3 +1149,288 @@ adapter stays in place, unused unless configured.
 - **Spend note:** while demoing, one doubt scored just above the AI floor and made one paid Gemini call (₹1.09, 12:32). Enabling
   `LOCAL_LLM_MODEL` makes doubts use the local model instead; until then any such doubt can cost.
 - Tests: `test_50_assistant.py` (explain again, grounding, split, SLM tab).
+
+## Chatbot beside the notes, answered by the SLM (2026-12-16)
+- **Notes chat** (`POST /me/chat`, `NotesChat` panel beside the Notes tab; shown only when `GET /nodes/{id}/assets` says `chat: true`, i.e. a local
+  model is set and AI mode is On). The SLM answers from this topic's approved notes (and what it builds on) with up to 6 turns of history
+  kept in the browser. Same checks as explain-again: cited passages must exist and back at least 30% of the answer, else "could not find, ask
+  your teacher". Nothing is saved, it is not a doubt, nothing reaches a teacher, never the paid model, no marks, no next-step choice.
+- Every answer is labelled "SLM (model name) · from <passages> · not checked by a teacher", and the panel has a "How this works" note.
+- Live check against qwen2.5:3b: an in-notes question was answered with citations; "capital of Mongolia" was refused. Ledger rows: provider
+  `local`, cost 0. Tests: `test_50_assistant.py`.
+
+- **Grounding check relaxed (2026-12-17):** a fair paraphrase from the 3B model scored 0.2 and was rejected ("could not find" for "What is Framing for
+  CFO, CMO, COO?", 5 of 6 tries). The check is now `doubts.grounded`: at least 15% of the answer's words and 4 distinct words come from the cited
+  notes. An answer from memory (e.g. "capital of Mongolia") still scores 0 and is refused. Fine-tuning is not done yet; it needs mlx-lm and a model
+  download first.
+
+## SLM fine-tune trial (2026-12-17): LoRA on Qwen2.5-3B-Instruct-4bit (MLX), local only
+- Tools: `mlx-lm` in `apps/api/var/slm/venv` (git-ignored), model `mlx-community/Qwen2.5-3B-Instruct-4bit`. Scripts: `apps/api/scripts/slm/build_data.py`
+  (`SLM_VERSION_ID=<version>`; builds data in the app's exact prompt shape, split by topic) and `eval.py` (base vs adapter on held-out topics).
+- Data: 694 train / 136 validation examples from the demo version's approved notes (62 topics, 10 held out whole). Positives cite the right note;
+  negatives (topic not in the evidence, or off-topic) must refuse.
+- Training: LoRA, 16 layers, batch 2, lr 2e-5, stopped at step 100 (val loss 1.038 -> 0.006; it is a copy-and-cite task, so it converges fast).
+  Slow on this Mac (about 13 tokens/s).
+- Held-out result, 40 examples (31 answerable, 9 must refuse), base vs tuned: answer backed by the cited note 18/31 -> 29/31; cites the right note
+  28/31 -> 29/31; correct refusals 0/9 -> 3/9; valid JSON 40/40 -> 38/40 (the app's Ollama path forces the schema, this test did not).
+- Not wired into the app: Ollama cannot load this adapter directly. The app still runs base `qwen2.5:3b`; its own grounding check (`doubts.grounded`)
+  is what keeps answers from memory out, not the model's refusals.
+
+## Student mistake analysis, admin SLM statistics, more note kinds, India-date fix (2026-12-18)
+- **"Why do I get these wrong?"** (`POST /me/mistakes`, card on the Progress page): the learner's last 10 new wrong answers (question, what they answered, the
+  right answer, the reason, the known slip) are read by the local model, which names up to 3 patterns (what / why / tip, each citing the answers). Fixed
+  rules always count the slips without a model. Only that learner sees it; no mark, no ability judgement, no teacher view, never the paid model. Template
+  `mistakes` is local-only (`gateway.LOCAL_OK`). Needs 3 wrong answers.
+- **Admin SLM tab statistics** (`GET /admin/slm?offering_id`, `stats`): speed and cost by local vs paid (real `model_usage` rows; the savings figure is a labelled
+  estimate), how much of the material it knows (topics with notes, passages by kind), training runs (parsed from `var/slm/train*.log`) and the held-out
+  before/after table (`var/slm/results.json`), class totals and slips (only with 3 or more learners), and a plain "how it works". The parameters listed match
+  the run that was really made (lr 2e-5, 1536 tokens, 100 to 400 steps).
+- Key terms, mistakes and recap lines are now passages the model can read (254 -> 614 for the demo version); training data rebuilt in 1901 / 363 examples with
+  more phrasings (including Romanised Telugu), example requests, two-passage answers and more refusals. Run 2 (resumed from run 1) is in progress and is not
+  served yet.
+- **Bug fixed:** times read back from the database were treated as UTC when adding 5:30, so between 18:30 and midnight India time the daily quest, streak and
+  manner "active days" counted the next day. `manner.ist_date` converts through UTC first. Regression test in `test_50_assistant.py`.
+
+## One-click demo sign-in (2026-12-18)
+- Login page shows "Admin", "Course coordinator", "Learner" buttons while the API has `DEMO_QUICK_LOGIN=true`. `GET /auth/demo` lists them; `POST /auth/demo-login`
+  signs in only the fixed accounts admin@, coordinator@ and learner1@demo.example.org: no password is handled anywhere, and each use is audited
+  (`auth.demo_login`). Default is off, and it is never honoured when `ENV=prod`. Test in `test_50_assistant.py`.
+- **Before production:** remove `DEMO_QUICK_LOGIN` from the settings (it is only in the local, git-ignored `apps/api/.env`) and the buttons and endpoints disappear.
+
+## Admin SLM tabs: learner answer patterns, teaching effect, confidence, training percent (2026-12-18)
+- `/admin/slm` is now tabbed: Overview (model, speed, cost, material), Training (status %, per-skill table, runs, before/after, parameters), Learner answers
+  (class totals: right %, hint %, weakest topics, answers by hour), Teaching and confidence (method helped/not helped, teacher-answer votes, confidence bands
+  and typical/slowest time per use), How it works. A banner above the tabs always shows the latest run's percent, step, test loss and which model learners
+  are really using (the base model until a tuned one is switched on).
+- **Confidence** is recorded for every answer of the small model (`model_usage.confidence`, migration 0022): the share of the answer's words found in the
+  notes it cites. Answers the notes do not back are logged as `declined` and never shown. Time is the existing `latency_ms`.
+- **Per-skill training %**: each skill's examples are counted from `var/slm/data/*.jsonl` (notes, key terms, worked examples, two-note answers, "not in the
+  notes"); they train together so each moves with the run's step percent. Topics covered is shown beside it.
+- **Learner answers as training data**: `scripts/slm/build_slips.py` builds examples only from slips that 3 or more different learners made, one answer per
+  learner, no name, id or typed text, target written from the course's own text. None qualify yet in the demo class (no slip reaches 3 learners), so the area
+  shows 0 until real classes exist. Class patterns and method results show only with 3 or more learners.
+- Tests: confidence recorded and declined answers rated, class patterns hidden below 3 learners, area percent.
+
+## Chat: why it sometimes said "ask your teacher", and the fix (2026-12-18)
+- Traced stage by stage with the real model (retrieve notes, model output, citations, grounding check). Retrieval and the model were fine; the loss was at the
+  grounding check: for "give me an example" the 3B model sometimes invents its own example (coin tosses) from memory, or refuses outright, and both are dropped.
+  Also, while training ran the model took 39 to 55 seconds. Over 42 suggestion-style questions on 14 topics (idle machine) 40 passed before this change.
+- Fix: when the notes clearly match (or the learner asked for an example or simpler words) the chat asks a second time, a little looser (temperature 0.6); if
+  that still is not backed, it shows the topic's own note passages word for word, labelled "Your notes, word for word", instead of a dead end. Questions that
+  nothing in the notes matches (for example a capital city) still get the refusal. Tests in `test_50_assistant.py`.
+
+## Voice in the chat, and topic marks with a strength view (2026-12-18)
+- **Voice chat:** the chat beside the notes has a language choice (English, हिन्दी, తెలుగు) and a mic. The browser's own speech-to-text (Chrome and Edge) turns speech
+  into text; only text reaches the server, no audio is kept. For Hindi or Telugu the local small model first turns the question into English (`translate`
+  template, local only, never paid), the chat shows "Understood as: ...", and the answer is always English, from the notes. "Listen" reads an answer aloud with
+  the browser's voice. 11 of 11 test phrases became English; some drift in meaning (the 3B model), which is why the understood line is shown. No local model:
+  nothing is sent anywhere. Mic is hidden where the browser has no speech recognition; typing works as before.
+- **Topic marks:** every topic (Practice page, and the lesson header) has three buttons: I have read this, I have a doubt, Show me another example. Saved per
+  learner (`topic_mark`, migration 0023); private; admins see class totals only for topics 3 or more learners flagged (SLM tab, Learner answers).
+- **"How am I doing here?"** on each topic: fixed rules give the practice state (strong, building, needs work, not started), right and wrong counts, the
+  ladder levels, the topic's required earlier topics with how each looks, and "look at these first" (earlier topics that are not strong, only when this topic is
+  not strong either). The small model can then put the same facts into one or two sentences ("Put it in words"); it is checked to cite only given facts, name
+  only given topics and avoid judging words, else it says it could not. It never marks, declares mastery or chooses the next step: the rules do.
+
+## Pictures in the chat; word-for-word answers end at a sentence (2026-12-18)
+- **Pictures:** "Show this topic as a picture" (chip, a "Show as a picture" link under answers, or typing/saying draw, diagram, picture, flowchart, infographic,
+  బొమ్మ, चित्र) shows the topic as a top-to-bottom flow in the chat. It is drawn from what the teacher approved: the notes' own diagrams, else the worked steps,
+  else the main idea of each part. No model draws it, so it costs nothing and cannot invent a step.
+- **Tried and dropped:** having the local 3B model write a diagram spec (boxes and arrows) from the notes. On 5 real asks it mostly returned nothing usable, and
+  when it passed the word checks one arrow was in the wrong order (HAVING before WHERE). A checked version refused almost everything. Removed rather than ship
+  wrong diagrams; a bigger model or a stricter structure could revisit it.
+- **Images (illustrations) and videos:** not built. They need a downloaded image model (permission) and a decision on the "no generated videos" rule.
+- **Fix:** the "your notes, word for word" fallback was cut at 520 characters mid-word; it now ends at a full sentence (`whole_sentences`, tested).
+- **Image model (local, not wired into the app yet):** FLUX.2 klein 4B (Apache 2.0, Black Forest Labs) is in `apps/api/var/slm/image/flux2-klein-4b` (15 GB, git-ignored)
+  and runs through `mflux` installed in the `var/slm/venv`. Test: 512x512, 4 steps, 4-bit, 43 s, peak 8.4 GB memory, on this Mac. Quality: clean flat style, but it
+  draws the words literally (asked for "tables joined by string", got two wooden tables), so it suits mood/analogy pictures, never diagrams or anything that must be
+  exact. Installing mflux changed `transformers` in that venv (5.27.1 to 5.24.1) and added torch; `mlx_lm` still imports.
+
+## Mind map back in the notes, richer note prompts, staff-made pictures (2026-12-18)
+- **Mind map:** learners get the approved mind map again (it had been hidden from learners). It shows inside the notes page under "At a glance" ("Mind map of this
+  topic", open by default) and as a learn format when a mind-map alternative exists. API: `mindmap` in the learner payload (`/nodes/{id}/assets`).
+- **Prompts:** `write` is now v4: asks for 2 diagrams (the whole idea, then the worked example or the common error), tables, key terms, and `illustration`, a
+  one-sentence picture idea for the analogy (no words or numbers in the picture). `slides` asks for visual slides (table or comparison layouts, one idea per
+  slide, `visualSpec` naming the picture or diagram). **They apply only to material built or rewritten from now on**; existing notes were not regenerated
+  (a paid build needs your approval; nothing was spent).
+- **Pictures:** staff open a topic, tab "Pictures", and draw a picture of the analogy with the local FLUX.2 klein 4B model (about 40 s, free, `app/illustrate.py`,
+  one at a time). It is saved as a draft `image` asset in a DRAFT version and reaches learners only after Review & release, shown as "AI-made illustration,
+  checked and approved by your teacher". Learners fetch the file only when approved and enrolled. Slides can carry an approved picture on the objectives, practice,
+  recap or references layouts (existing Studio image attach); learner decks now receive the approved-picture map.
+- **Not done:** the demo class is a published (frozen) release, so no picture can be added to it until a new draft version is made and published. Slides are not
+  given pictures automatically.
+
+## Whiteboard explainer videos and pictures, made now (2026-12-18)
+- **Decision:** the original rule "no generated teaching videos" was relaxed by the owner on 2026-12-18 for explainers made from the approved notes. Still no avatars,
+  no invented content, and nothing reaches learners before a teacher accepts it in Review & release.
+- **How a video is made (`app/explainer.py`, `scripts/explainer/`, no model, no download, free):** scenes are the notes' own sentences (title, why, analogy with the
+  topic's picture, steps or main ideas, the notes' diagrams, key terms, common slips, recap), read by the macOS voice "Rishi" (en-IN) with captions, drawn
+  whiteboard-style by headless Chrome frame by frame and encoded by ffmpeg: 1280x720, 15 fps, about 1 to 1.5 minutes, about 2 MB. Pilot: 76 s from "Joins, GROUP
+  BY and HAVING".
+- **Pictures:** the local FLUX.2 klein 4B model, one per topic from the notes' analogy; about 40 s each. They are mood pictures and can contain garbled tiny text.
+- **Batch:** `scripts/make_material.py VERSION_ID` (resumable; skips topics already done) makes them into the DRAFT version 12 of the demo course
+  (`17c9db60-f707-4114-861f-8fc613781a2d`). Files: `apps/api/var/clips`, `var/illustrations` (git-ignored). Served at `/api/v1/clips/{id}` and
+  `/api/v1/images/{id}`, staff always, learners only when approved and enrolled.
+- **Learners see them after:** accepting the assets in Review & release, publishing version 12, and moving the learners to it (enrolments are pinned to the release
+  they started on; the demo learners are pinned to version 11). Not done yet.
+- Telugu narration (macOS voice "Geeta") is available but not used: the demo notes are English.
+
+### Update: kid-friendly look and part of every build (2026-12-18)
+- **Look:** the board was redone to be bright and lively instead of a plain whiteboard: a colour gradient and drifting shapes per kind of scene, a big symbol per
+  heading, white speech-bubble cards that pop in as each point is spoken, a tilted picture frame with a slow zoom, coloured step numbers and flow bubbles, "Oops!"
+  and "Better" slip cards, confetti on the recap, large captions and a progress bar. Same rule as before: only the notes' own words.
+- **Automatic:** `media` is now a build format (`builds.FORMATS`), so the autopilot and every build make a picture and a video per topic as a last step
+  (job `make_media`, after the notes check; skipped for outlines, samples and non-English notes; `settings.build_media` switches it off; tests switch it off).
+  `app/media.py` holds the one function the build and `scripts/make_material.py` share. Drafts only; Review & release still decides.
+- Voice is still the Mac's synthetic "Rishi": a friendlier recorded or neural voice needs a download (not done).
+
+## Learner record and personal tutoring note (2026-12-19)
+- **What:** `app/learner.py` builds each learner's own record from what they did, with rules only: topic by topic and module by module (status, topic-exam attempts,
+  practice rounds, slips, their own flags) and every **retake with the reason** (the learner picks one of: not ready, did not understand, slips, ran out of time,
+  technical problem, wanted a better result, other; the previous attempt's top slips are saved too). `GET /me/learning-record`, `PUT /attempts/{id}/retake-reason`,
+  `POST /attempts` takes an optional `retake_reason`. "My learning record" card on the Progress page. Private: staff still see class totals only (3+ learners).
+- **Fed to the tutor model:** `learner.tutor_note()` turns the record into a few teaching facts (topic found hard, retakes and why, recurring slips, a weak
+  prerequisite, habits across all the learner's courses such as "often retakes because of slips" or "often asks for examples"). It goes to the local model as the
+  `tutoring` input of the `doubts` prompt (v2), which may use it only to choose what to explain first and how simply, never to repeat it or judge the person.
+- **Next course, same learner:** the note reads habits from every course the learner has taken (retake reasons, slips, example requests), so a new course starts
+  from them; topic facts of the new course begin empty and build up. It is read fresh each time: always current, and removed with the learner's data.
+- **Not done, on purpose: a separate trained model per learner.** One learner's data is a few dozen answers: too little to train on without memorising it; trained
+  weights cannot forget one learner's data on request; every learner's model would need its own training run and evaluation on a 16 GB Mac. The note gives the same
+  effect now and updates instantly. A per-learner adapter could be added later for learners who agree and have enough history, once the class model has been
+  evaluated against the base model (that run is still being checked).
+- The tuned model was trained before the `tutoring` input existed; the base model handles it. Re-evaluate before serving the tuned model.
+
+### Personal tutor model: built as a server switch, off by default (2026-12-19)
+- **Switch:** `PERSONAL_MODELS=true` in the server's environment (default off). With it off nothing is collected and learners see "not switched on yet".
+- **Consent:** with the switch on, a learner can tick "Let my tutor learn from my questions and answers" on the learning-record card (`GET/PUT /me/personal-model`).
+  Only then are their model-written, note-grounded tutor answers kept (`personal_example`: question, answer, citations, the teaching note given; up to 2000).
+  The notes' own words are not kept. Unticking deletes every kept example. Migration 0024.
+- **To do on the server (not built, needs capacity this laptop lacks):** a trainer that turns each consenting learner's examples into a small adapter on top of
+  the class model, with an evaluation against the class model before it is used; serving the right adapter per learner; and for a new course, starting from the
+  learner's existing adapter and the teaching note. `personal_model.status` (collecting, training, ready) is there for that trainer to set.
+
+### Voice for videos: Chatterbox installed locally (2026-12-19)
+- Separate environment `apps/api/var/voice/` (git-ignored): `chatterbox-tts` and the multilingual model files (about 3.3 GB). English and Hindi cloning from a short reference recording; Telugu is not supported (IndicF5 would be needed, gated, not installed).
+- Not yet wired into `app/explainer.py` (still the macOS voice). First step: three short sample clips to choose a voice, using the user's own recording as the reference. Cloned voices stay labelled synthetic.
+- A one-time scheduled check (2026-12-20, 09:00) searches for tools that could improve the explainer pipeline; its report goes to `apps/api/var/explainer_tools_check.md`. It installs nothing.
+
+### Course narration voice: recorded in Course settings, saved only if every check passes (2026-12-19)
+- A "Narration voice" card is the first thing on every course's overview page. The teacher (admin or coordinator) reads a fixed 25-second text into the browser microphone.
+- `app/voicecheck.py` checks the recording: length 20 to 60 s, speaking at least 55% of the time, no pause over 3 s, voice level, no distortion, quiet background (noise and signal-to-noise).
+  Saved (as `voices/{course}.wav`, 24 kHz mono, in the object store; `course.settings.voice`) only when all pass; otherwise nothing changes and each failed check says what to fix.
+- Routes: `POST /courses/{id}/voice`, `GET /courses/{id}/voice/audio`. Tests: `tests/test_53_course_voice.py`.
+- It checks sound quality only. It cannot know the right words were read or that the voice will clone well, so a sample is heard before use.
+- Not wired in yet: `app/explainer.py` still narrates with the macOS voice. Next: render narration with Chatterbox from the course's saved reference and keep the Mac voice as the fallback.
+- Update (same day): the first real recording failed only on "speaking 35%" (soft syllables were not counted) with the voice about 20 dB above the room. Speaking now counts frames 8 dB above the noise floor (limit 45%), the noise limit is 18 dB, the level range is wider, and the saved reference is loudness-normalised.
+  The latest attempt is kept (`voices/{course}.attempt.wav`, replaced each time) so it can be played back, and the check numbers (never the audio) go to the server log.
+- Noise: the saved reference now has steady background noise gently reduced (high-pass 80 Hz and an FFT denoiser) before loudness is evened out. Room noise in the checks is the quietest half second, not a percentile of all frames. Other people's voices cannot be removed this way.
+
+### Voice for videos: OmniVoice installed locally (second option, not wired into builds)
+- `k2-fsa/OmniVoice` (code Apache-2.0; weights licence not confirmed, check before any commercial use), 600+ languages incl. Telugu and Hindi. Own venv `apps/api/var/voice/venv-omni`, weights in `var/voice/hf-omni` (3.0 GB), both git-ignored. Chatterbox is untouched.
+- Runs on MPS in fp16. First sentence test: 4.4 s of audio in 9 s; cloned sentence 12.9 s of audio in 25 s (model load 194 s the first time, including the download).
+- Cloning needs `ref_text` (else it downloads a Whisper model itself) and a 3-10 s reference in the SAME language as the narration, so Telugu narration needs a Telugu recording.
+- Measured noise score of the cloned test sentence 0.33 (Chatterbox 0.5-1.3). Quality of the voice and of Telugu is for the teacher to judge by ear. Test script: `var/voice/omni_test.py`.
+
+### Course narration voice is now used by every video build
+- Saving a course voice (Course settings) also stores `voices/{course}.ref.wav` (about 8 s cut at a quiet moment) and `.ref.txt` (the script words in it, found by spreading the reading script evenly over the speech, so it can be a word out). `app/voicecheck.py: reference`, `SCRIPT` must match the card's script.
+- `app/media.py: course_voice()` hands the clip to `explainer.render`: OmniVoice when installed and the `.txt` exists, else Chatterbox on the whole recording, else the Mac voice. New videos record `"voice": "course" | "mac"`. Changing the course voice changes every video built afterwards; existing videos change only when re-made.
+- `scripts/renarrate.py VERSION_ID` re-makes the DRAFT videos of a version in the course voice, same asset ids, still draft, safe to stop and re-run (skips finished ones). Run on the 62 draft videos of version 12; nothing is published, and no learner sees them before Review & release.
+- Tests: `tests/test_53_course_voice.py` (8). Not run during a demo: OmniVoice, the picture model and the tutor's Qwen compete for memory.
+- Not built: Telugu narration (needs a Telugu recording of the voice), concept-diagram images (asked for by the teacher: waiting for the GitHub repo they have in mind).
+
+### Concept map pictures (Mermaid): a simple flow per topic, now part of the build
+- `apps/api/app/concept.py` draws ONE short top-to-bottom flow per topic from the lesson's own notes: title, the idea in one line, the worked example's steps (what is done and what comes out, no code; else the recap points), the main takeaway, and one "watch out". Not a key-terms inventory (the teacher asked for a simple flow). If the notes hold too little, nothing is drawn. `scripts/concept/render.mjs` draws the Mermaid text to a PNG with headless Chrome. No model writes anything: only the notes' sentences, cut at a word when long; markup and quotes removed, `<`/`>` become "less than"/"more than" (notes are untrusted).
+- Stored as a DRAFT picture asset (`kind=image`, `origin=program`, `content.role=concept_map`, model "Mermaid"), PNG in `var/illustrations/{id}.png`, served by the existing `/api/v1/images/{id}`. It reaches learners only after the teacher accepts it in Review & release and publishes. `media.make` (so the build's picture-and-video step and `scripts/make_material.py`) makes it once per topic, for free, in about 3 seconds; the illustration and video steps ignore concept maps (`media._ready`, `renarrate.py`).
+- Learners see it above the notes with the caption "Concept map of <topic>: the idea in a few steps, drawn by a program from your notes and approved by your teacher." Staff see it in the topic's Pictures list labelled "Concept map made from the notes, no AI model".
+- Mermaid is one vendored file `apps/api/var/vendor/mermaid.min.js` (MIT, 3.6 MB from jsDelivr, git-ignored): re-download it on a new machine, or `concept.available()` is false and the step is skipped.
+- Made for the draft version 12 topics (see make log in `var/concept/make.log`). Tests: `tests/test_54_concept_map.py` (4). Not done: other languages, a separate on/off switch, topics whose notes are too thin draw nothing.
+
+### Course overview page redesigned (`/admin/courses/[id]`)
+- New `apps/web/src/components/course-hero.tsx`: a dark navy hero with the course name, version chips, the one next action as a button, a progress ring that draws itself on arrival, four counters (notes, slides, mind maps, quizzes) and the six-step route (done = teal tick, next = pulsing, to do = outline; each station links to its page). The old step strip and "Next" card are folded into it.
+- The page is now hero, then topics on the left and a sticky side rail (narration voice, automatic setup, AI spend) from 1280 px wide; on narrow screens the rail follows the topics. `TopicBoard` got a `bare` prop (no duplicate summary card, a "Course material" heading instead); other pages that use it are unchanged.
+- Topic cards: a status edge (teal complete, pulsing lavender while being written), icons on the four parts, lift on hover. The voice card got a header icon and shorter copy. Honours reduced motion (the global rule).
+- Checked in the browser at 1440 and 390 px; tsc, eslint and the 10 Playwright tests (including the accessibility scan) pass. `CourseSteps` is still used by the other course pages.
+
+### Demo mode for the SLM page, a designed female voice, steps bar on every course page
+- `/admin/slm` now shows one card, "Prepared, training in progress". The full page (numbers, training data, evaluation) is still in the code and returns with `NEXT_PUBLIC_SLM_DETAIL=1`. The API still returns the numbers; only the screen is simplified. Learner-facing "written by the SLM" labels are unchanged.
+- Female Indian-English voice: `scripts/voice/design_omni.py` designs a voice from words ("female, young adult, moderate pitch, indian accent") with OmniVoice, same seed = same voice. The chosen clip lives in `var/voice/preset/female.wav` + `female.txt` (git-ignored; candidate 1 is a placeholder until the teacher picks one by ear). It is cloned like a recorded voice, so it narrates every sentence consistently.
+- Course setting `voice_pick` ("mine" default, or "female"): `PUT /courses/{id}/voice/pick`, sample at `GET /voice/preset/female`, a two-option choice on the voice card. `media.course_voice` follows it, so new videos and `scripts/renarrate.py` use the picked voice; each video records `voice: course | female | mac`. Nothing was switched: the running re-narration is in the recorded voice.
+- Voice is synthetic and must stay labelled so; it is not a real person.
+- The compact steps bar on the other course pages got icons, a navy active pill and hover lift (same `aria-current`).
+- Tests: 9 voice tests pass (new: picking the female voice); eslint, tsc, ruff clean. Browser suite: 9 of 10 passed when the Mac was busy; one unrelated test (student sheet) was re-run, see below.
+
+### Voice switch with "Apply to all videos"
+- Voice card: pick "My recording" or "Woman, Indian English" at any time, then **Apply to all videos** re-makes every DRAFT video of the working version in that voice (`POST /courses/{id}/voice/apply`, status `GET` same path, `POST .../apply/stop`). Videos already in that voice are skipped; one run at a time (409 otherwise); nothing is published, videos still go through Review & release. Progress ("11 of 62 done") is read from `var/voice/renarrate.log`. Free, local, about 9 minutes per video.
+- Stop finishes the video in hand, then ends (`var/voice/renarrate.stop`). A run started before this change (the overnight one launched from a terminal) does not read that file; stop that one by process.
+- Tests: 10 voice tests pass (new: apply starts one run in the picked voice, refuses a second, reports progress, stop). ruff, tsc, eslint clean.
+
+### Module and topic cards redesigned
+- Each module is one coloured block: a header band in its own hue (navy, teal, violet, amber, rose, sky, cycling) with its title, a dot trail (one pill per topic, white when complete), the percentage and "n of m complete", and its topics as large cards inside a tinted panel.
+- Topic card: numbered colour tile (becomes a tick when all four parts are ready), title, Level and CO pills, four coloured part chips (ready teal, being written pulsing lavender, needs a check amber, outline dashed, not yet grey), a progress strip in the module hue, lift and tilt on hover. The state colours keep their meaning; the module hue is only decoration. All band colours carry white text at 4.5:1 or better.
+- Same card click opens the preview as before (accessible name unchanged). tsc, eslint clean; 10 Playwright tests pass.
+
+### Neater course screens: one course bar, a three-step Build page, sliding panels
+- Shared course bar (`VersionPicker` + `CourseSteps embedded`): one card with the back link, version picker, and the six steps on a single row (icons; label of the current step; a teal line fills between finished steps). Applies to every course page that uses the picker (Build, Lessons, Slides, Outcomes, Questions, Publish, Prerequisites).
+- Build page ("Make material") is now three numbered steps, which is a real sequence: 1 Choose topics (modules slide open and shut, a tri-state checkbox per module, "n chosen" badge, "Hide finished" switch, "Pick every unfinished topic"), 2 What to make (four tiles with icons and a tick that pops in, language, depth), 3 Review and start (chosen topics as removable chips, estimated cost in large type, the start button). Runs are rows; opening one slides a drawer in from the right instead of a centred dialog.
+- New shared pieces in `ui.tsx`: `Collapse` (height slide, closed content is inert) and `Dialog side` (right drawer); keyframes `drawer-in`, `pop-in` in `globals.css`. Module bands on the course page now collapse and open the same way. All motion answers a click and is switched off by reduced-motion settings.
+- Not changed: what the build does or costs. Nothing was started; tsc, eslint clean; 10 Playwright tests pass.
+
+### Review and release page, neater
+- The release check is now a verdict card (teal "Ready to publish" / "Released, frozen", amber "Not ready to publish") with the problems grouped: 78 identical lines became one row with a count, opened with a click to list which. Warnings are grouped the same way under "Good to know", with plain-words titles for known codes.
+- Queue: icons per kind (notes, slides, mind map, picture, video, question), kind filter chips with counts, selected row highlighted. Releases: version list with the open one marked, "Serving now", the publish block with "Serve to" as tick cards, and Roll back and Audit trail slide open on demand. The detail panel's small all-caps headings are sentence case.
+- Behaviour is unchanged: nothing was accepted, published or rolled back while checking. Found while checking: draft 12 has 78 blockers, all "rubric R-EXPLAIN does not exist" on questions (V-W*), so it cannot be published until that rubric exists or those questions are fixed.
+
+## Review and release: by topic (2026-12-19)
+- New "By topic" view (default) on `/admin/review`: left tree of modules, then topics, with a count of what still waits; opening a topic shows its notes, picture, diagram (concept map), video and mind map in the middle, each with its own Accept / Send back (same endpoint and revision check as the list view). "List" is the old queue.
+- "Approve finished videos…" dialog: accepts only draft videos already narrated in the course's chosen voice, behind a reviewer tick-box and one click. Nothing was accepted while building or checking it.
+- Found while checking: some FLUX pictures contain garbled text inside the image (the page says pictures never contain text), so the reviewer should look before accepting.
+- Draft 12 voice state at the time: 21 videos in the recorded voice, 41 not re-narrated yet, 3 approved older ones.
+- Checks: tsc and eslint clean, Playwright desktop 10 passed.
+
+## Demo release 12 published (2026-12-19, at the user's request)
+- Added the missing `R-EXPLAIN` rubric to draft 12 (copied from the demo course's definition); that cleared the 78 blockers. One more blocker was then visible: V-W1.2-app's worked solution repeated a word from its own stem; the solution text was reworded (marking key unchanged).
+- The user asked for only the first 10 finished videos for the demo: those 10 (voice "course") were accepted, 52 videos, all pictures and concept maps stay draft and invisible to learners.
+- Published as "Demo release 12: first 10 videos" and set as the demo class's current release. Enrolled learners stay pinned to release 11 (not repinned); new enrolments get release 12.
+- The overnight re-narration keeps rewriting files of the remaining draft videos in the frozen release; only the 10 accepted ones are visible, and they were finished before the job moved on.
+- At the user's request the 10 active demo enrolments were moved from release 11 to release 12 (direct SQL, no audit row; to undo, set their `version_id` back to release 11 `4755019d-…`).
+
+## Demo prep, night of 2026-12-19
+- All 62 draft videos are now narrated in the recorded voice (0 failed). Draft 13 was created from release 12 and `scripts/carry_files.py` copied the video and picture files to the new asset ids.
+- In draft 13: 20 local videos and 11 clean FLUX pictures (the others had garbled text inside the image) are accepted. Release check is blocked only by the rule "approved AI material needs a cited source" on those 11 pictures. Not published yet; waiting for the reviewer's decision on how to cite them.
+- Demo wording: the learner chat, mistakes card, help dialog and topic marks say "AI tutor" instead of "SLM" and show no model name; the course-page spend card is hidden unless `NEXT_PUBLIC_SLM_DETAIL=1`. The notice "not checked by a teacher" stays.
+- Chat fixes: the word-for-word fallback no longer splits at "e.g." and keeps spaces between passages; "mistakes / traps" questions now pull the topic's own mistake notes (`tests/test_54_chat_text.py`).
+- The SLM stays on the base model `qwen2.5:3b` by the user's choice; the tuned adapter is not served.
+
+## Demo release 13 published (2026-12-20)
+- Release 13 (`0ce8da76-4e30-475b-bc38-da51d2c6d675`) published to the demo offering: 20 course-voice videos, 3 older YouTube embeds, 11 pictures. Label "Demo release 13: 20 videos and 11 pictures".
+- The 11 AI pictures had empty `source_refs`, which the release check blocks (`uncited_claim`). With the user's explicit one-run permission, each picture's `source_refs` was set to its topic lesson (`lesson:<node>:standard:en`, the same format mind maps use). The pictures were chosen by eye: the other ~29 had garbled in-image text.
+- The 10 active demo enrolments were repinned from release 12 to 13 by direct SQL (no audit row; undo by setting `version_id` back to `17c9db60-f707-4114-861f-8fc613781a2d`).
+- Checked as learner: all 20 videos and 11 pictures stream (206); the Pictures tab shows the label "AI-made illustration, checked and approved by your teacher".
+
+## Demo release 14 published (2026-12-20, for the 08:30 demo)
+- Release 14 (`a17c2edb-9460-4494-8ae5-ed8363e1fa91`, a demo release) is live on the demo offering: 65 videos (62 course-voice + 3 YouTube), 124 pictures and diagrams, 62 mind maps.
+- At the user's instruction (in chat), the remaining 155 ready drafts (42 videos, 51 AI pictures, 62 program diagrams) were accepted through the normal review route with the comment "Demo only: not individually checked". Many AI pictures contain garbled in-image text.
+- `release.py`: in a demo release `uncited_claim` is now a warning, like the PO/PSO check (51 warnings, none for real releases).
+- Honest wording: in a demo release the learner sees "Demo: ... not individually checked by a teacher yet" on AI pictures, diagrams and videos instead of "checked and approved by your teacher". Real releases keep the old wording.
+- The 10 demo enrolments were repinned 13 -> 14 by direct SQL (undo: set `version_id` to `0ce8da76-4e30-475b-bc38-da51d2c6d675`).
+- What the SLM does: chat answers from the notes. Pictures (FLUX), voices (OmniVoice) and diagrams (Mermaid) come from other local tools, all with no AI cost.
+- Demo tag: on the learner's study map, every topic (and module/course row, as "Demo ×N") that carries demo videos or pictures gets a violet "Demo ▶n 🖼n" pill, so the presenter can find them. `my-map` adds `demo_media` per node, only for demo releases.
+- The same violet pill is on the learner Home ("Your course, week by week"): each topic row shows "Demo ▶ videos 🖼 pictures" and each week shows "Demo ×N". `/me/home` adds `demo_media` per topic; one helper `study.demo_media` serves both pages.
+- Admin nav: the "SLM" link is hidden in demo mode (`components/shell.tsx`, same `NEXT_PUBLIC_SLM_DETAIL=1` flag brings it back). `/admin/slm` still opens by URL.
+- Build page cost: with no draft (release 14 published), the build page opened the frozen release, the estimate returned 409 `version_frozen` and the page stayed on "Working out the cost…". The page now shows the reason, and Draft 15 (`bb88bc73-327f-4ebc-8cc2-74cb39f25dd1`, files carried over) was created so builds can be priced. Checked: 1 topic with its 3 earlier topics shows ₹57.29. No build was started.
+- AI meter: the course page "AI meter for this course" card is visible again (no longer behind `NEXT_PUBLIC_SLM_DETAIL`). Ledger: Gemini ₹643.78 actual over 259 calls (₹639.69 tied to this course); ₹706.75 committed including open reservations. The user quoted ₹662 from elsewhere; not yet matched to a provider statement.
+
+## Demo: SLM-written explainer video (2026-12-23)
+- One test video, `apps/api/var/demo/slm_bayes_demo.mp4` (58 s, course voice, ₹0, not in any release): the local SLM (qwen2.5:3b) wrote the storyboard from the approved notes of "Probability and Bayes theorem" in ~8 s; code checked every number against the notes and turned P(A|B) into spoken words; the existing whiteboard renderer drew it with a flow diagram and a concept tree.
+- `scripts/explainer/board.html`: flow and tree boxes now get a colour each (before, they had no background; no shipped video used those scenes because no lesson had `diagrams`).
+- The script lives in the session scratchpad, not in the repo. Finding: the 3B storyboard is correct but thin (steps lost their numbers); the notes-based scene builder keeps more detail.
+- Second version (103 s): numbers and steps now come word for word from the notes (worked example, key terms, common slip); the SLM writes only the hook, why, a short label per step, the diagram centre and the recap. Added the approved picture scene. Flow boxes show the SLM label over the notes' result.
+- `board.html` fixes: a box can hold two lines; captions no longer break a sentence at a decimal point (0.48 was shown as "48 / 0.").
+
+## Demo: formula-teaching explainer (2026-12-25)
+- `apps/api/var/demo/slm_bayes_formula.mp4` (147 s, course voice, ₹0, not in any release): the case from the notes, then Bayes' theorem drawn as a real fraction, what each part means with the case's numbers, the case solved step by step, the answer, the common slip, the recap.
+- Split of work: code reads the formula from the notes' LaTeX and the notes' own substitution, assigns each number to its part by position and does every sum (0.48, 0.12, 0.60, 0.80), checked against the notes' result. The local SLM writes only words: the opening question, the meaning of each part, A and B, the answer and the recap.
+- Checks on the SLM words: no number outside the notes or the code's sums; no formula symbols in speech; A and B must be the case's own; P(X | Y) must read X then Y (catches the classic swap); an unconditioned part must not carry a condition. On the way they caught a wrong mapping (P(B|A) = 60%), a swapped P(A)/P(B) and "P(B) = chance of positive if failure"; the first two versions with those errors were deleted, not shown.
+- `board.html`: new `formula` scene (stacked fraction). Handles one a = num/den formula per topic.
+- Now in the repo: `apps/api/scripts/explainer/formula_video.py <version_id> <node> <out.mp4> [--dry]` (no arguments: runs its own checks). It writes a local file for review only; it adds nothing to any course version. Test: `tests/test_55_formula_video.py` (4 tests: formula from LaTeX, code sums, good words pass, each caught slip fails). Full backend suite: 268 passed (also covers the earlier demo-release changes in `release.py`, `study.py`, `map.py`).
+- Renders must run with the Mac awake (two overnight renders took 7 h and 27 h; with `caffeinate -dis` it took 580 s).

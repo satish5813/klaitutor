@@ -1,15 +1,17 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ComponentType } from "react";
+import { Check, ChevronDown, CircleHelp, NotebookText, Presentation, Network, Search } from "lucide-react";
 import { MindMap } from "./alternatives";
 import { type AutoRun } from "./course-steps";
 import { GapReport, type GapReportT } from "./gap-report";
 import { type Lesson, LessonView } from "./lesson-view";
 import { SlideCanvas } from "./slide-canvas";
-import { Badge, Button, Dialog, ErrorState, Loading } from "./ui";
+import { Badge, Button, Collapse, Dialog, ErrorState, Loading } from "./ui";
 import { ApiErr, call } from "@/lib/api";
 import { useQuery } from "@/lib/hooks";
 import { buildPptx, type Deck, type El } from "@/lib/slides";
 import { M } from "@/components/math";
+import { Pictures } from "./pictures";
 import { AddVideo, type Video, VideoList } from "./videos";
 
 type PartKey = "notes" | "slides" | "mindmap" | "quiz";
@@ -24,16 +26,19 @@ type Detail = { id: string; name: string; btl: number | null; co: string | null;
 
 const PART_LABEL: Record<PartKey, string> = { notes: "Notes", slides: "Slides", mindmap: "Mind map", quiz: "Quiz" };
 /** One colour per state, used for the card strip, the legend and the counters alike. */
-const STATE: Record<PartState, { label: string; seg: string; text: string }> = {
-  approved: { label: "approved", seg: "bg-teal", text: "text-teal-strong" },
-  ready: { label: "ready", seg: "bg-teal", text: "text-teal-strong" },
-  check: { label: "needs a check", seg: "bg-st-developing", text: "text-st-developing" },
-  writing: { label: "being written", seg: "bg-lavender-strong animate-pulse", text: "text-lavender-strong" },
-  outline: { label: "outline only", seg: "bg-[repeating-linear-gradient(135deg,var(--color-line)_0_4px,transparent_4px_8px)] ring-1 ring-inset ring-line", text: "text-muted" },
-  missing: { label: "not yet", seg: "bg-line", text: "text-muted" },
+const STATE: Record<PartState, { label: string; seg: string; text: string; chip: string }> = {
+  approved: { label: "approved", seg: "bg-teal", text: "text-teal-strong", chip: "bg-teal-soft text-teal-strong" },
+  ready: { label: "ready", seg: "bg-teal", text: "text-teal-strong", chip: "bg-teal-soft text-teal-strong" },
+  check: { label: "needs a check", seg: "bg-st-developing", text: "text-st-developing", chip: "bg-st-developing/12 text-st-developing" },
+  writing: { label: "being written", seg: "bg-lavender-strong animate-pulse", text: "text-lavender-strong", chip: "animate-pulse bg-lavender text-lavender-strong" },
+  outline: { label: "outline only", seg: "bg-[repeating-linear-gradient(135deg,var(--color-line)_0_4px,transparent_4px_8px)] ring-1 ring-inset ring-line", text: "text-muted", chip: "border border-dashed border-muted/40 text-muted" },
+  missing: { label: "not yet", seg: "bg-line", text: "text-muted", chip: "bg-canvas text-muted" },
 };
+/** One hue per module: [strong, soft]. The strong one carries white text (all pass 4.5:1). */
+const HUES: [string, string][] = [["#1e3a66", "#e9eef7"], ["#0f766e", "#e3f3ef"], ["#5b4bc4", "#ece8fd"], ["#b45309", "#fdf0dc"], ["#be185d", "#fde8f1"], ["#0369a1", "#e2f1fa"]];
 export const isDone = (s: PartState) => s === "ready" || s === "check" || s === "approved";
 const PARTS = Object.keys(PART_LABEL) as PartKey[];
+const PART_ICON: Record<PartKey, ComponentType<{ className?: string; "aria-hidden"?: boolean | "true" }>> = { notes: NotebookText, slides: Presentation, mindmap: Network, quiz: CircleHelp };
 
 function Bar({ value, live, className = "h-2" }: { value: number; live?: boolean; className?: string }) {
   return (
@@ -46,11 +51,12 @@ function Bar({ value, live, className = "h-2" }: { value: number; live?: boolean
 const FILTERS = [["all", "All"], ["progress", "In progress"], ["ready", "Ready"], ["todo", "Not ready"]] as const;
 
 /** Every topic as a card: what is ready, what the AI is writing now, and one overall progress bar. Click a card to preview it. */
-export function TopicBoard({ versionId, only, title = "Course material" }: { versionId: string; only?: string[]; title?: string }) {
+export function TopicBoard({ versionId, only, title = "Course material", bare }: { versionId: string; only?: string[]; title?: string; bare?: boolean }) {
   const q = useQuery(`board:${versionId}`, () => call<Board>("GET", `/api/v1/versions/${versionId}/topic-board`));
   const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>("all");
   const [find, setFind] = useState("");
   const [open, setOpen] = useState<string>();
+  const [shut, setShut] = useState<Record<string, boolean>>({});
   const b = q.data;
   const live = !!b && (b.writing.length > 0 || b.autopilot?.state === "running");
   const { reload } = q;
@@ -74,7 +80,7 @@ export function TopicBoard({ versionId, only, title = "Course material" }: { ver
   const writingNow = topics.filter(writing).map((t) => t.name);
   return (
     <section aria-label={title} className="space-y-5">
-      <div className="rounded-2xl border border-line bg-surface p-5 sm:p-6">
+      {!bare && <div className="rounded-2xl border border-line bg-surface p-5 sm:p-6">
         <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
           <div className="min-w-[12rem] flex-1">
             <h2 className="text-lg font-semibold">{title}</h2>
@@ -91,17 +97,21 @@ export function TopicBoard({ versionId, only, title = "Course material" }: { ver
             </div>
           ))}
         </dl>
-        {writingNow.length > 0 && (
-          <p className="mt-4 flex gap-2 rounded-xl bg-lavender px-4 py-3 text-sm">
-            <span aria-hidden="true" className="mt-1.5 h-2 w-2 shrink-0 animate-ping rounded-full bg-lavender-strong" />
-            <span><b>Being written now:</b> {writingNow.slice(0, 5).join(", ")}{writingNow.length > 5 && ` and ${writingNow.length - 5} more`}</span>
-          </p>
-        )}
-      </div>
+      </div>}
+      {bare && <h2 className="text-xl font-semibold tracking-tight">{title} <span className="text-base font-normal text-muted">· {topics.length} topics</span></h2>}
+      {writingNow.length > 0 && (
+        <p className="flex gap-2 rounded-2xl bg-lavender px-4 py-3 text-sm">
+          <span aria-hidden="true" className="mt-1.5 h-2 w-2 shrink-0 animate-ping rounded-full bg-lavender-strong" />
+          <span><b>Being written now:</b> {writingNow.slice(0, 5).join(", ")}{writingNow.length > 5 && ` and ${writingNow.length - 5} more`}</span>
+        </p>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <input type="search" aria-label="Find a topic" placeholder="Find a topic, e.g. hypothesis" value={find} onChange={(e) => setFind(e.target.value)}
-          className="w-full rounded-full border border-line bg-surface px-4 py-1.5 text-sm sm:w-64" />
+        <label className="relative block w-full sm:w-72">
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
+          <input type="search" aria-label="Find a topic" placeholder="Find a topic, e.g. hypothesis" value={find} onChange={(e) => setFind(e.target.value)}
+            className="w-full rounded-full border border-line bg-surface py-2 pl-10 pr-4 text-sm shadow-sm transition focus:border-teal" />
+        </label>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Show topics">
           {FILTERS.map(([k, label]) => (
             <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)}
@@ -116,42 +126,64 @@ export function TopicBoard({ versionId, only, title = "Course material" }: { ver
       </div>
 
       {!shown.length && <p className="rounded-2xl border border-dashed border-line p-8 text-center text-muted">No topics here yet.</p>}
-      {groups.map((g) => {
+      {groups.map((g, gi) => {
         const inG = shown.filter((t) => t.group === g), early = inG[0]?.kind === "foundation";
-        const ready = inG.filter((t) => t.done === 4).length;
+        const ready = inG.filter((t) => t.done === 4).length, [hue, soft] = HUES[gi % HUES.length];
+        const pct = Math.round((100 * ready) / inG.length);
         return (
-          <div key={g}>
-            <div className="mb-3 mt-6 flex flex-wrap items-end justify-between gap-2 border-b border-line pb-2">
-              <h3 className="text-base font-semibold">{early && <span className="font-normal text-muted">Earlier course: </span>}{g}</h3>
-              <p className="text-sm text-muted">{ready} of {inG.length} topics complete</p>
-            </div>
-            <ul className="grid grid-cols-[repeat(auto-fill,minmax(17rem,1fr))] gap-3">
-              {inG.map((t) => (
+          <section key={g} aria-label={g} className="mt-8 overflow-hidden rounded-[28px] ring-1 ring-black/5" style={{ background: soft, "--h": hue, "--s": soft } as React.CSSProperties}>
+            <h3><button type="button" aria-expanded={!shut[g]} onClick={() => setShut({ ...shut, [g]: !shut[g] })} className="relative block w-full overflow-hidden bg-[var(--h)] px-5 py-5 text-left text-white sm:px-7">
+              <span aria-hidden="true" className="pointer-events-none absolute -right-10 -top-16 h-44 w-44 rounded-full bg-white/10" />
+              <span aria-hidden="true" className="pointer-events-none absolute -bottom-20 right-24 h-40 w-40 rounded-full bg-white/[0.07]" />
+              <span className="relative flex flex-wrap items-center justify-between gap-4">
+                <span className="block min-w-0">
+                  <span className="block text-sm font-medium text-white/75">{early ? "Earlier course" : `Module ${gi + 1}`} · {inG.length} topics</span>
+                  <span className="mt-0.5 block text-xl font-semibold leading-tight tracking-tight sm:text-2xl">{g}</span>
+                  <span aria-hidden="true" className="mt-3 flex flex-wrap gap-1.5">
+                    {inG.map((t) => <span key={t.id} title={t.name} className={`h-2.5 w-7 rounded-full ${t.done === 4 ? "bg-white" : t.done ? "bg-white/55" : "bg-white/20"}`} />)}
+                  </span>
+                </span>
+                <span className="flex items-center gap-3">
+                  <span className="block text-right text-sm leading-tight text-white/80"><b className="block text-3xl font-semibold tabular-nums text-white">{pct}%</b>{ready} of {inG.length} complete</span>
+                  <ChevronDown className={`h-6 w-6 shrink-0 text-white/80 transition-transform duration-300 ${shut[g] ? "-rotate-90" : ""}`} aria-hidden="true" />
+                </span>
+              </span>
+            </button></h3>
+            <Collapse open={!shut[g]}>
+            <ul className="grid grid-cols-[repeat(auto-fill,minmax(19rem,1fr))] gap-4 p-4 sm:p-5">
+              {inG.map((t, ti) => (
                 <li key={t.id}>
                   <button type="button" onClick={() => setOpen(t.id)}
                     aria-label={`${t.name}: ${PARTS.map((k) => `${PART_LABEL[k]} ${STATE[t.parts[k]].label}`).join(", ")}. Open preview`}
-                    className="flex h-full w-full flex-col rounded-2xl border border-line bg-surface p-4 text-left transition-colors hover:border-teal">
-                    <span className="flex items-start justify-between gap-3">
-                      <span className="font-semibold leading-snug">{t.name}</span>
-                      {t.done === 4 && <span aria-hidden="true" className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-teal text-xs text-white">✓</span>}
-                    </span>
-                    <span className="mt-2 flex flex-wrap gap-1.5 text-xs text-muted">
-                      {t.btl && <span className="rounded-md bg-canvas px-2 py-0.5">Level {t.btl}</span>}
-                      {t.co && <span className="rounded-md bg-canvas px-2 py-0.5">{t.co}</span>}
-                    </span>
-                    <span className="mt-auto grid grid-cols-4 gap-1.5 pt-4">
-                      {PARTS.map((k) => (
-                        <span key={k} className="min-w-0">
-                          <span aria-hidden="true" className={`block h-1.5 rounded-full ${STATE[t.parts[k]].seg}`} />
-                          <span className={`mt-1.5 block truncate text-xs font-medium ${STATE[t.parts[k]].text}`}>{k === "quiz" && t.questions ? `Quiz ${t.questions}` : PART_LABEL[k]}</span>
+                    className={`group relative flex h-full w-full flex-col rounded-3xl bg-white p-5 text-left shadow-sm ring-1 transition duration-200 hover:-translate-y-1 hover:shadow-xl hover:shadow-black/10 active:translate-y-0 ${writing(t) ? "ring-lavender-strong/50" : "ring-black/5 hover:ring-[var(--h)]"}`}>
+                    <span className="flex items-start gap-3">
+                      <span aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl text-lg font-bold text-white shadow-md transition group-hover:rotate-[-6deg] group-hover:scale-105"
+                        style={{ background: "var(--h)" }}>{t.done === 4 ? <Check className="h-5 w-5" strokeWidth={3} /> : ti + 1}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-base font-semibold leading-snug">{t.name}</span>
+                        <span className="mt-1.5 flex flex-wrap gap-1.5 text-xs font-medium">
+                          {t.btl && <span className="rounded-full px-2.5 py-0.5" style={{ background: "var(--s)", color: "var(--h)" }}>Level {t.btl}</span>}
+                          {t.co && <span className="rounded-full bg-canvas px-2.5 py-0.5 text-muted">{t.co}</span>}
                         </span>
-                      ))}
+                      </span>
                     </span>
+                    <span className="mt-4 grid grid-cols-2 gap-2">
+                      {PARTS.map((k) => {
+                        const I = PART_ICON[k];
+                        return (
+                          <span key={k} className={`flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold ${STATE[t.parts[k]].chip}`}>
+                            <I aria-hidden="true" className="h-4 w-4 shrink-0" />
+                            <span className="truncate">{k === "quiz" && t.questions ? `Quiz · ${t.questions}` : PART_LABEL[k]}</span>
+                          </span>);
+                      })}
+                    </span>
+                    <span aria-hidden="true" className="mt-4 block h-1.5 overflow-hidden rounded-full bg-black/5"><span className="block h-full rounded-full transition-all duration-700" style={{ width: `${25 * t.done}%`, background: "var(--h)" }} /></span>
                   </button>
                 </li>
               ))}
             </ul>
-          </div>
+            </Collapse>
+          </section>
         );
       })}
       {open && <TopicDialog versionId={versionId} nodeId={open} onClose={() => setOpen(undefined)} />}
@@ -159,7 +191,7 @@ export function TopicBoard({ versionId, only, title = "Course material" }: { ver
   );
 }
 
-const TABS = [["notes", "Notes"], ["slides", "Slides"], ["mindmap", "Mind map"], ["cards", "Flashcards"], ["quiz", "Quiz"], ["videos", "Videos"]] as const;
+const TABS = [["notes", "Notes"], ["slides", "Slides"], ["mindmap", "Mind map"], ["cards", "Flashcards"], ["quiz", "Quiz"], ["videos", "Videos"], ["pictures", "Pictures"]] as const;
 
 function Missing({ part }: { part: Part }) {
   return (
@@ -201,6 +233,7 @@ function TopicDialog({ versionId, nodeId, onClose }: { versionId: string; nodeId
                 : <p className="text-sm text-muted">This release is published and frozen. To attach videos, choose &quot;New draft version&quot; on the course page, then come back to this topic.</p>}
             </div>
           )}
+          {tab === "pictures" && <Pictures versionId={versionId} nodeId={nodeId} draft={d.version_status === "draft"} />}
           {tab === "quiz" && (d.quiz.length ? <Quiz items={d.quiz} versionId={versionId} nodeId={nodeId} /> : <div className="rounded-xl border border-dashed border-line bg-canvas p-8 text-center text-muted">No questions yet. They are drafted after the notes.</div>)}
         </div>
       )}

@@ -4,9 +4,11 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Briefcase, ChevronDown, FileText, Footprints, GraduationCap, HelpCircle, Layers, LayoutGrid, type LucideIcon, PencilLine, PenTool,
   PlayCircle, Presentation, Printer, Rows3, Table, Terminal, Users, BookOpen } from "lucide-react";
-import { AppSim, CountTable, Flashcards, type Pos, Printable, RowMatch, type SlideItem, SlidesPlayer, Steps, TextActivity, Trace } from "@/components/alternatives";
+import { AppSim, CountTable, Flashcards, MindMap, type Pos, Printable, RowMatch, type SlideItem, SlidesPlayer, Steps, TextActivity, Trace } from "@/components/alternatives";
 import { HelpDialog, type Option, type Suggestion } from "@/components/help-dialog";
+import { TopicMarks, useMarks } from "@/components/topic-marks";
 import { NotesGlance } from "@/components/infographics";
+import { NotesChat } from "@/components/notes-chat";
 import { type Example, type Lesson, LessonView, type Marks } from "@/components/lesson-view";
 import { PracticePanel } from "@/components/practice-panel";
 import { StudentShell } from "@/components/shell";
@@ -17,10 +19,10 @@ import { useQuery } from "@/lib/hooks";
 import { LocaleCtx, useT } from "@/lib/i18n";
 
 type Alt = { id: string; method: string; content: Record<string, unknown> & { title: string } };
-type NodeAssets = { is_demo: boolean;
+type NodeAssets = { is_demo: boolean; chat?: boolean;
   node: { id: string; name: string; name_te: string | null }; offering: { id: string; title: string };
   lessons: { id: string; level: string; language: string; content: Lesson }[];
-  slides: { language: string; fallback: boolean; items: SlideItem[] }; alternatives: Alt[]; videos: Video[]; examples?: Example[];
+  slides: { language: string; fallback: boolean; items: SlideItem[] }; alternatives: Alt[]; pictures?: { id: string; url: string; alt: string; ai: boolean; diagram?: boolean }[]; mindmap?: { central?: string; center?: string; branches: { label: string; points?: string[]; children?: string[] }[] } | null; videos: Video[]; examples?: Example[];
 };
 const MAX_MARKS = 25; // a position row stays small (the API caps it at 4,000 characters)
 const LABEL: Record<string, string> = {
@@ -60,6 +62,7 @@ function MoreWays({ formats, current, visited, onPick }: { formats: string[]; cu
 
 function LessonPage() {
   const { offering, node } = useParams<{ offering: string; node: string }>();
+  const { marks: myMarks, set: setMark } = useMarks(offering);
   const params = useSearchParams();
   const router = useRouter();
   const { locale, setLocale } = useContext(LocaleCtx);
@@ -133,6 +136,7 @@ function LessonPage() {
         <div className="min-w-0">
           <h1 className="text-[28px] font-bold leading-tight tracking-tight sm:text-[36px]" lang={locale}>{locale === "te" && d.node.name_te ? d.node.name_te : d.node.name}</h1>
           <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted"><span>{d.offering.title}</span>{d.is_demo && <DemoLabel />}</p>
+          <div className="mt-3"><TopicMarks offering={offering} node={node} name={d.node.name} marks={myMarks[node] ?? []} set={setMark} /></div>
         </div>
         <div className="no-print hidden items-center gap-2 md:flex">
           <Button ref={helpBtn} aria-busy={helpBusy} className="rounded-full" onClick={askHelp}><HelpCircle aria-hidden="true" size={17} />{helpBusy ? "Finding another way…" : t("I didn't understand")}</Button>
@@ -161,18 +165,30 @@ function LessonPage() {
         <div className="hidden sm:block"><MoreWays formats={more} current={format} visited={(f) => !!all[f]} onPick={choose} /></div>
       </div>
       <div className="no-print mt-3 sm:hidden"><MoreWays formats={more} current={format} visited={(f) => !!all[f]} onPick={choose} /></div>
-      <div role="tabpanel" className={`mt-6 ${format === "lesson" ? "" : "max-w-3xl"}`}>
+      <div className={format === "lesson" && d.chat ? "lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-6" : ""}>
+      <div role="tabpanel" className={`mt-6 ${format === "lesson" ? "min-w-0" : "max-w-3xl"}`}>
         {format === "lesson" && (lesson ? <>
           {lessons.length > 1 && <div className="mb-5 inline-flex items-center gap-1 rounded-full border border-line bg-surface p-1 text-sm" role="group" aria-label="Depth">
             <span className="px-2 text-muted">Depth</span>
             {lessons.map((l) => <button key={l.id} aria-pressed={l.id === lesson.id} onClick={() => setLevel(l.level)}
               className={`rounded-full px-3 py-1.5 font-semibold ${l.id === lesson.id ? "bg-ink text-white" : "text-muted hover:text-ink"}`}>{DEPTH[l.level] ?? l.level}</button>)}</div>}
           <NotesGlance lesson={lesson.content as Lesson} />
+          {d.pictures?.map((x) => x.diagram ? <figure key={x.id} className="mb-6 overflow-hidden rounded-[28px] border border-line bg-surface p-4 sm:p-6">
+            {/* eslint-disable-next-line @next/next/no-img-element -- served by our own API with the session cookie */}
+            <img src={x.url} alt={x.alt} className="mx-auto max-h-[36rem] w-full object-contain" />
+            <figcaption className="mt-3 text-sm text-muted">{x.alt}: the idea in a few steps, drawn by a program from your notes{d.is_demo ? ". Demo: not individually checked by a teacher yet." : " and approved by your teacher."}</figcaption></figure>
+            : <figure key={x.id} className="mb-6 overflow-hidden rounded-[28px] border border-line bg-surface sm:flex sm:items-center sm:gap-5 sm:p-4">
+            {/* eslint-disable-next-line @next/next/no-img-element -- served by our own API with the session cookie */}
+            <img src={x.url} alt={x.alt} className="aspect-square w-full bg-canvas object-cover sm:w-56 sm:rounded-2xl" />
+            <figcaption className="p-4 text-sm text-muted sm:p-0">{x.alt.replace(/^Illustration: /, "")}<br />{x.ai ? (d.is_demo ? "Demo: AI-made illustration, not individually checked by a teacher yet. It can contain mistakes." : "AI-made illustration, checked and approved by your teacher.") : "Approved by your teacher."}</figcaption></figure>)}
+          {d.mindmap && <details open className="mb-6 rounded-[28px] border border-line bg-surface p-5 sm:p-6"><summary className="cursor-pointer text-sm font-bold">Mind map of this topic</summary>
+            <MindMap content={{ title: d.node.name, center: String(d.mindmap.central ?? d.mindmap.center ?? d.node.name),
+              branches: d.mindmap.branches.slice(0, 8).map((b) => ({ label: b.label, children: b.points ?? b.children ?? [] })) }} /></details>}
           <LessonView key={lesson.id} lesson={lesson.content} lang={lesson.language} study={{
             topic: d.node.name, marks, onMark, onAnother: askHelp, examples: lesson.language === "en" ? d.examples ?? [] : [],
             askHref: (quote) => `/ask?offering=${offering}&node=${encodeURIComponent(node)}&quote=${encodeURIComponent(quote)}` }} /></> : <p className="text-muted">Notes for this concept are still being reviewed.</p>)}
         {format === "check" && <PracticePanel offering={offering} node={node} onSuggest={(x) => setHelp(x)} />}
-        {format === "videos" && <><p className="mb-3 text-sm text-muted">Videos your teachers recommend for this topic.</p><VideoList videos={d.videos} /></>}
+        {format === "videos" && <><p className="mb-3 text-sm text-muted">Videos your teachers recommend for this topic.</p><VideoList videos={d.videos} demo={d.is_demo} /></>}
         {format === "slides" && <SlidesPlayer items={d.slides.items} lang={d.slides.language} fallback={d.slides.fallback} demo={d.is_demo} pos={pos} onPos={onPos} />}
         {alt && <h2 className="mb-3 text-lg font-bold">{alt.content.title}</h2>}
         {alt?.method === "row_simulation" && <RowMatch content={alt.content as never} pos={pos} onPos={onPos} />}
@@ -187,6 +203,8 @@ function LessonPage() {
           { heading: "Worked example", body: <ol className="list-decimal pl-5">{lesson.content.worked_example?.steps?.map((s) => <li key={s.say}>{s.say} {s.result && <b>→ {s.result}</b>}</li>)}</ol> },
           { heading: "Common mistake", body: <p>{lesson.content.failure_mode}</p> },
           { heading: "Recap", body: <ul className="list-disc pl-5">{lesson.content.recap?.map((r) => <li key={r}>{r}</li>)}</ul> }]} />}
+      </div>
+      {format === "lesson" && d.chat && lesson && <aside className="mt-6 lg:sticky lg:top-32"><NotesChat offering={offering} node={node} topic={d.node.name} lesson={lesson.content as Lesson} /></aside>}
       </div>
       <div className="h-20 md:hidden" aria-hidden="true" />
       <div className="no-print fixed inset-x-0 bottom-16 z-30 flex gap-2 border-t border-line bg-canvas/95 px-4 py-2 backdrop-blur md:hidden">

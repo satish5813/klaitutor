@@ -1,4 +1,5 @@
 "use client";
+import { TUTOR } from "@/lib/demo";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Sparkles } from "lucide-react";
@@ -27,7 +28,7 @@ function ExplainAgain({ offering, node }: { offering: string; node: string }) {
   return (
     <div className="mt-4 rounded-xl border border-line p-3">
       <Button className="rounded-full" aria-busy={busy} disabled={busy} onClick={go}><Sparkles aria-hidden="true" size={16} />{busy ? "Writing a simpler version…" : "Explain it again, simply"}</Button>
-      {r && !r.ok && <p role="status" className="mt-2 text-sm text-muted">I could not explain this well enough from your notes. Please use one of the options below.</p>}
+      {r && !r.ok && <p role="status" className="mt-2 text-sm text-muted">{TUTOR} could not explain this well enough from your notes. Please use one of the options below.</p>}
       {r?.ok && (
         <div role="status" className="mt-3 space-y-2 text-sm">
           <p>{r.answer}</p>

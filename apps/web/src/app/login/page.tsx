@@ -1,11 +1,11 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
-import { api, ApiErr, unwrap } from "@/lib/api";
+import { api, ApiErr, call, unwrap } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { homeFor, useSession } from "@/lib/session";
 import Image from "next/image";
-import { BookOpen, MessageCircleQuestion, PencilLine, Sparkles } from "lucide-react";
+import { BookOpen, GraduationCap, MessageCircleQuestion, PencilLine, ShieldCheck, Sparkles, Users } from "lucide-react";
 import { BRAND, BrandMark, FACETS, PRODUCT } from "@/components/brand";
 import { ErrorState, Field, inputCls } from "@/components/ui";
 
@@ -20,6 +20,24 @@ function LoginForm() {
   }, [loading, me, router]);
   const [err, setErr] = useState<ApiErr>();
   const [busy, setBusy] = useState(false);
+  const [demo, setDemo] = useState<{ key: string; label: string }[]>([]);
+  useEffect(() => {  // demo buttons exist only while the server has DEMO_QUICK_LOGIN on; otherwise nothing is shown
+    call<{ accounts: { key: string; label: string }[] }>("GET", "/api/v1/auth/demo").then((d) => setDemo(d.accounts)).catch(() => setDemo([]));
+  }, []);
+  async function demoLogin(role: string) {
+    setBusy(true);
+    setErr(undefined);
+    try {
+      await call("POST", "/api/v1/auth/demo-login", { role });
+      going.current = true;
+      const who = await refresh();
+      router.push(next && next.startsWith("/") && !next.startsWith("//") ? next : homeFor(who));
+    } catch (x) {
+      setErr(x as ApiErr);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -63,6 +81,16 @@ function LoginForm() {
             {err && <ErrorState error={err} />}
             <button type="submit" disabled={busy} className="mt-1 min-h-12 rounded-full bg-ink px-6 text-base font-semibold text-white shadow-[0_10px_24px_-8px_rgb(19_33_60/.5)] hover:bg-brand disabled:opacity-60">{busy ? "Signing in…" : t("Sign in")}</button>
           </form>
+          {demo.length > 0 && (
+            <div className="mt-5 rounded-2xl border border-dashed border-line p-3">
+              <p className="text-sm font-semibold">Demo: sign in with one click</p>
+              <div className="mt-2 grid grid-cols-3 gap-2">
+                {demo.map((d) => { const I = d.key === "admin" ? ShieldCheck : d.key === "coordinator" ? Users : GraduationCap; return (
+                  <button key={d.key} type="button" disabled={busy} onClick={() => void demoLogin(d.key)}
+                    className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border border-line bg-white px-2 text-center text-sm font-semibold hover:border-teal disabled:opacity-60">
+                    <I aria-hidden="true" size={18} className="text-teal" />{d.label}</button>); })}
+              </div>
+            </div>)}
           <p className="mt-5 text-sm text-muted">Use the account your institution gave you. Single sign-on is not set up in this installation.</p>
         </div>
       </div>

@@ -2,7 +2,8 @@
 import type { Game } from "@/components/game-ui";
 import { STATE_LABEL, type TopicState } from "@/components/ladder";
 
-export type Topic = { node: string; name: string; co: string | null; status: TopicState; passed: number; stopped_at: string | null };
+export type Topic = { node: string; name: string; co: string | null; status: TopicState; passed: number; stopped_at: string | null;
+  demo_media?: { videos?: number; pictures?: number } | null };
 export type Home = {
   offering: { id: string; title: string }; course: { code: string; title: string }; is_demo: boolean;
   continue: { node: string; name: string; week: string; format: string; status: TopicState } | null;

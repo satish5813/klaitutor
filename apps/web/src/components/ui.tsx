@@ -142,8 +142,17 @@ export const inlineInputCls = "rounded-xl border border-line bg-white px-3 py-2.
 export const inputCls = "w-full rounded-xl border border-line bg-white px-3 py-2.5 text-ink placeholder:text-muted/70 focus:border-teal";
 
 /** Native dialog: Escape closes, focus returns to the opener. */
-export function Dialog({ open, onClose, title, children, wide, sub }: { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean;
-  sub?: ReactNode }) {
+/** Content that slides open and shut. Closed content is inert (not focusable, not read out). */
+export function Collapse({ open, children }: { open: boolean; children: ReactNode }) {
+  return (
+    <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
+      <div className="min-h-0 overflow-hidden" inert={!open}>{children}</div>
+    </div>
+  );
+}
+
+export function Dialog({ open, onClose, title, children, wide, side, sub }: { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean;
+  side?: boolean; sub?: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const opener = useRef<Element | null>(null);
   useEffect(() => {
@@ -161,11 +170,11 @@ export function Dialog({ open, onClose, title, children, wide, sub }: { open: bo
       ref={ref}
       aria-labelledby="dlg-title"
       onClose={() => { onClose(); (opener.current as HTMLElement | null)?.focus?.(); }}
-      className={`m-auto rounded-2xl border border-line bg-surface p-6 text-ink shadow-xl backdrop:bg-ink/40 ${wide ? "max-h-[92vh] w-[min(1100px,96vw)] overflow-y-auto" : "w-[min(520px,94vw)]"}`}
+      className={`${side ? "drawer m-0 ml-auto h-dvh max-h-none w-[min(760px,100vw)] overflow-y-auto rounded-l-3xl border-l" : "m-auto rounded-2xl border"} border-line bg-surface p-6 text-ink shadow-xl backdrop:bg-ink/40 ${side ? "" : wide ? "max-h-[92vh] w-[min(1100px,96vw)] overflow-y-auto" : "w-[min(520px,94vw)]"}`}
     >
       <div className="flex items-start justify-between gap-3">
         <div><h2 id="dlg-title" className="text-lg font-bold">{title}</h2>{sub}</div>
-        {wide && <button type="button" onClick={() => ref.current?.close()} aria-label="Close" className="rounded-full px-3 py-1 text-xl leading-none text-muted hover:bg-canvas">×</button>}
+        {(wide || side) && <button type="button" onClick={() => ref.current?.close()} aria-label="Close" className="rounded-full px-3 py-1 text-xl leading-none text-muted hover:bg-canvas">×</button>}
       </div>
       <div className="mt-3">{children}</div>
     </dialog>

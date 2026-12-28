@@ -21,6 +21,7 @@ from app.main import app
 assert "tutor_test" in str(engine.url) or os.environ.get("ALLOW_NON_TEST_DB") == "1", "tests must use a test database"
 
 
+_settings.build_media = False  # pictures and videos use the local image model and Chrome: the media tests switch it on with a fake maker
 _settings.jobs_in_background = False  # tests read job results right after the request that started them
 
 

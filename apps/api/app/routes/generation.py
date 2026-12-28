@@ -32,7 +32,7 @@ def _check(db: Session, p: Principal, body: BuildIn):
     v = load_version(db, p, body.version_id, write=True)
     bad = [f for f in body.formats if f not in builds.FORMATS]
     if bad or not body.formats:
-        raise ApiError(422, "invalid_formats", f"Formats must be from {builds.FORMATS}. Teaching videos are not generated.")
+        raise ApiError(422, "invalid_formats", f"Formats must be from {builds.FORMATS}.")
     known = {n for (n,) in db.execute(select(KnowledgeNode.external_id).where(KnowledgeNode.version_id == v.id))}
     if missing := [n for n in body.node_ids if n not in known]:
         raise ApiError(422, "unknown_nodes", "Some nodes are not in this version", {"missing": missing})

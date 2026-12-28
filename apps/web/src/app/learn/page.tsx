@@ -124,6 +124,7 @@ function Weeks({ o, h }: { o: string; h: Home }) {
                     <span className="block font-bold">{w.name}</span>
                     <span className="block truncate text-sm text-muted">{w.module}</span>
                   </span>
+                  {w.topics.some((x) => x.demo_media) && <span className="shrink-0 rounded-full bg-violet-700 px-2.5 py-0.5 text-xs font-bold text-white">Demo ×{w.topics.filter((x) => x.demo_media).length}</span>}
                   {done === w.topics.length && <span className="shrink-0 rounded-full bg-teal-soft px-2.5 py-0.5 text-xs font-bold text-teal-strong">Week done</span>}
                   <ChevronDown aria-hidden="true" size={18} className="shrink-0 text-muted transition-transform group-open:rotate-180" />
                 </summary>
@@ -133,6 +134,8 @@ function Weeks({ o, h }: { o: string; h: Home }) {
                       <Link href={lessonHref(o, x.node)} className="flex items-center gap-3 rounded-xl px-2 py-2.5 hover:bg-canvas">
                         <Ladder passed={x.passed} stopped={x.stopped_at} />
                         <span className="min-w-0 flex-1 font-medium">{x.name}</span>
+                        {x.demo_media && <span className="shrink-0 rounded-full bg-violet-700 px-2.5 py-0.5 text-xs font-bold text-white" title="Demo videos and pictures in this topic">
+                          Demo{x.demo_media.videos ? ` ▶ ${x.demo_media.videos}` : ""}{x.demo_media.pictures ? ` 🖼 ${x.demo_media.pictures}` : ""}</span>}
                         <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${CHIP[x.status]}`}>{STATE_LABEL[x.status]}</span>
                       </Link>
                     </li>

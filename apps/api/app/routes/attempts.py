@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
-from app import diagnostic, gaps, ladder, proctor, readiness, rules, scoring
+from app import diagnostic, gaps, ladder, learner, proctor, readiness, rules, scoring
 from app.db import get_db
 from app.errors import ApiError, not_found
 from app.models import Attempt, Course, Item, KnowledgeState, Offering, Response, Rubric, User
@@ -29,6 +29,7 @@ class StartIn(BaseModel):
     override: bool = False  # practise despite a prerequisite gap (the learner's choice)
     notice_accepted: bool = False  # proctored topic exam: the learner has read what is captured and why
     devices: str = Field("none", pattern="^(granted|denied|none)$")  # result of the explicit device and screen check
+    retake_reason: str | None = Field(None, max_length=20)  # when this repeats an earlier attempt: one of learner.REASONS
 
 
 class ProctorEventIn(BaseModel):
@@ -175,8 +176,31 @@ def start(body: StartIn, db: Session = Depends(get_db), p: Principal = Depends(c
     else:
         st = diagnostic.start(db, p.id, db.get(Course, off.course_id), vid, body.node_id, body.return_to)
         a.state = diagnostic.advance(db, st, p.id, vid, str(a.id))
+    if info := learner.retake_info(db, p.id, a, body.retake_reason):
+        a.state = {**a.state, "retake": info}
     db.commit()
     return _out(db, a)
+
+
+@router.get("/me/learning-record")
+def learning_record(offering_id: uuid.UUID, db: Session = Depends(get_db), p: Principal = Depends(current_principal)):
+    """The learner's own record by module and topic, with retakes and reasons. Private: staff see class totals only."""
+    _, vid = learner_version(db, p, offering_id)
+    return learner.snapshot(db, p.id, vid)
+
+
+class ReasonIn(BaseModel):
+    reason: str = Field(max_length=20)
+
+
+@router.put("/attempts/{attempt_id}/retake-reason")
+def retake_reason(attempt_id: uuid.UUID, body: ReasonIn, db: Session = Depends(get_db), p: Principal = Depends(current_principal)):
+    a = _mine(db, p, attempt_id)
+    if body.reason not in learner.REASONS or not a.state.get("retake"):
+        raise ApiError(422, "not_a_retake", "Choose one of the listed reasons, for an attempt that repeats an earlier one")
+    a.state = {**a.state, "retake": {**a.state["retake"], "reason": body.reason}}
+    db.commit()
+    return {"ok": True}
 
 
 @router.get("/attempts/{attempt_id}")

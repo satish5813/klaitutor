@@ -7,12 +7,13 @@ from decimal import Decimal
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app import aiconfig, assets, gateway, graph, jobs
+from app import aiconfig, assets, gateway, graph, jobs, media
+from app.config import settings
 from app.models import (Asset, Build, BudgetReservation, Course, CourseVersion, Job, KnowledgeEdge, KnowledgeNode, ModelUsage,
                         SourceDocument, SourcePage)
 from app.prompts import SYSTEM_RULES_VERSION, TEMPLATES
 
-FORMATS = ("lesson", "slides", "mindmap")
+FORMATS = ("lesson", "slides", "mindmap", "media")  # media = a picture and a whiteboard video per topic, made locally (no model, no cost)
 TEMPLATE = {"lesson": "write", "slides": "slides", "mindmap": "mindmap"}
 KIND = {"write": "lesson", "slides": "slide_deck", "mindmap": "mindmap"}
 EST_TOKENS = gateway.EST_TOKENS
@@ -113,7 +114,7 @@ def lesson_skeleton(node: KnowledgeNode, spans: list[dict], reason: str) -> dict
 
 def estimate(db: Session, v: CourseVersion, node_ids: list[str], formats: list[str]) -> dict:
     n = len(node_ids)
-    templates = [TEMPLATE[f] for f in FORMATS if f in formats]
+    templates = [TEMPLATE[f] for f in FORMATS if f in formats and f in TEMPLATE]
     tokens = {"input": sum(EST_TOKENS[t][0] for t in templates) * n, "output": sum(EST_TOKENS[t][1] for t in templates) * n}
     c = aiconfig.get(db, v.tenant_id)
     out = {"nodes": n, "formats": formats, "jobs": n * (len(templates) + 1), "tokens": tokens, "ai_mode": c.mode,
@@ -150,7 +151,9 @@ def create(db: Session, v: CourseVersion, options: dict, user_id) -> Build:
             if f in options["formats"]:
                 deps.append(jobs.enqueue(db, v.tenant_id, "draft_asset", {**base, "template": f}, build_id=b.id,
                                          depends_on=lesson, user_id=user_id).id)
-        jobs.enqueue(db, v.tenant_id, "check_assets", base, build_id=b.id, depends_on=deps, user_id=user_id)
+        check = jobs.enqueue(db, v.tenant_id, "check_assets", base, build_id=b.id, depends_on=deps, user_id=user_id)
+        if "media" in options["formats"] and lesson:  # after the check, so the notes' source-span check does not flag them
+            jobs.enqueue(db, v.tenant_id, "make_media", base, build_id=b.id, depends_on=[check.id], user_id=user_id)
     return b
 
 
@@ -224,6 +227,17 @@ def _save_slides(db: Session, v: CourseVersion, node: KnowledgeNode, p: dict, sl
                     source_refs=[_key("write", p)], note="drafted by build")
         keys.append(k)
     return keys
+
+
+@jobs.handler("make_media")
+def make_media(db: Session, job: Job) -> dict:
+    p = job.payload
+    v = db.get(CourseVersion, db.get(Build, uuid.UUID(p["build_id"])).version_id)
+    lesson = db.scalar(select(Asset).where(Asset.version_id == v.id, Asset.key == _key("write", p)))
+    if why := media.makeable(lesson) or (None if settings.build_media else "switched off"):
+        return {"skipped": why}
+    done = media.make(db, v, p["node"], lesson, job.created_by)
+    return {"made": list(done)}
 
 
 @jobs.handler("check_assets")

@@ -22,7 +22,7 @@ type PageSection = { ref: string; big_idea: string; analogy: string; ask: string
   case: { industry: string; who: string; illustrative: boolean; situation: string; helps: string; decision: string } | null };
 const LEVEL = ["", "Remember", "Understand", "Apply", "Analyse", "Evaluate", "Create"];
 type TableT = { title: string; columns: string[]; rows: string[][] };
-type DiagramT = { kind: "flow" | "cycle" | "tree"; title: string; nodes: { label: string; detail?: string; parent?: number }[] };
+export type DiagramT = { kind: "flow" | "cycle" | "tree"; title: string; nodes: { label: string; detail?: string; parent?: number }[] };
 
 /** A solved question shown in the notes (one Easy, one Hard); the platform keeps it out of practice and tests. */
 export type Example = { stage: "easy" | "hard"; question: string; options: string[]; key: number[]; solution: string; why_wrong: Record<string, string>; hint: string | null };
@@ -147,7 +147,8 @@ function Kids({ of, kids, depth = 0 }: { of: number; kids: (p: number) => Kid[];
     <li key={j}><b>{c.label}</b>{c.detail && <span className="text-muted">: {c.detail}</span>}<Kids of={j} kids={kids} depth={depth + 1} /></li>))}</ul>;
 }
 
-export function Diagram({ d }: { d: DiagramT }) {
+/** `narrow` stacks a flow top to bottom whatever the screen, for a small column such as the chat. */
+export function Diagram({ d, narrow }: { d: DiagramT; narrow?: boolean }) {
   const desc = d.nodes.map((n, i) => `${i + 1}. ${n.label}${n.detail ? `: ${n.detail}` : ""}`).join("; ");
   const branches = d.nodes.some((n, i) => i > 0 && n.parent !== undefined && n.parent >= 0 && n.parent !== i - 1);
   if (d.kind === "tree" || branches) {
@@ -170,11 +171,11 @@ export function Diagram({ d }: { d: DiagramT }) {
   return (
     <figure className="my-6 rounded-2xl bg-canvas p-4 font-sans" aria-label={`${d.title}: ${desc}`}>
       <figcaption className="mb-3 text-sm font-semibold text-muted">Diagram · <span className="text-ink">{d.title}</span>{d.kind === "cycle" && <span className="font-normal"> (repeats)</span>}</figcaption>
-      <ol className="flex flex-col items-stretch gap-1 md:flex-row md:flex-wrap md:items-center">
+      <ol className={`flex flex-col items-stretch gap-1 ${narrow ? "" : "md:flex-row md:flex-wrap md:items-center"}`}>
         {d.nodes.map((n, i) => (
-          <li key={i} className="flex flex-col items-center gap-1 md:flex-row md:items-stretch">
-            <div className="w-full md:w-44"><Box n={i + 1} label={n.label} detail={n.detail} /></div>
-            {(i < d.nodes.length - 1 || d.kind === "cycle") && <span aria-hidden="true" className="px-1 text-xl font-bold text-teal md:self-center">{i < d.nodes.length - 1 ? <><span className="md:hidden">↓</span><span className="hidden md:inline">→</span></> : "↺ 1"}</span>}
+          <li key={i} className={`flex flex-col items-center gap-1 ${narrow ? "" : "md:flex-row md:items-stretch"}`}>
+            <div className={`w-full ${narrow ? "" : "md:w-44"}`}><Box n={i + 1} label={n.label} detail={n.detail} /></div>
+            {(i < d.nodes.length - 1 || d.kind === "cycle") && <span aria-hidden="true" className={`px-1 text-xl font-bold text-teal ${narrow ? "" : "md:self-center"}`}>{i < d.nodes.length - 1 ? (narrow ? "↓" : <><span className="md:hidden">↓</span><span className="hidden md:inline">→</span></>) : "↺ 1"}</span>}
           </li>
         ))}
       </ol>

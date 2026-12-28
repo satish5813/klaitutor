@@ -4,9 +4,11 @@ import { useParams, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef } from "react";
 import { SpendCard } from "@/components/ai-meter";
 import { AdminShell } from "@/components/shell";
-import { CourseSteps, stepHref, useSteps, type AutoRun } from "@/components/course-steps";
+import { CourseHero } from "@/components/course-hero";
+import { stepHref, useSteps, type AutoRun } from "@/components/course-steps";
 import { TopicBoard } from "@/components/topic-board";
-import { Badge, Button, Card, ErrorState, Loading, PageHeader } from "@/components/ui";
+import { VoiceCard } from "@/components/voice-card";
+import { Badge, Button, Card, ErrorState, Loading } from "@/components/ui";
 import { call } from "@/lib/api";
 import { useQuery } from "@/lib/hooks";
 import type { Course } from "@/lib/types";
@@ -31,7 +33,7 @@ function AutoSetup({ versionId, run, fresh, reload, courseId }: { versionId: str
   const last = run.log.at(-1);
   const tone = run.state === "done" ? "teal" : run.state === "running" ? "lavender" : "warn";
   return (
-    <Card className="mb-4" aria-live="polite">
+    <Card aria-live="polite">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="flex flex-wrap items-center gap-2"><b>Automatic setup</b><Badge tone={tone}>{run.state === "running" && <span className="mr-1 inline-block h-2 w-2 animate-ping rounded-full bg-lavender-strong" />}{RUN_TEXT[run.state]}</Badge></p>
@@ -67,24 +69,17 @@ function Overview() {
   const s = steps.data;
   return (
     <>
-      <PageHeader eyebrow={`Course · ${c.code}`} title={c.title}>
-        <span className="flex items-center gap-2 text-sm">{v.label || `Version ${v.number}`} <Badge tone={v.status === "draft" ? "warn" : "teal"}>{v.status}</Badge>
-          {v.is_demo && <Badge tone="demo">Demo</Badge>}</span>
-      </PageHeader>
       {steps.error && <ErrorState error={steps.error} onRetry={steps.reload} />}
+      {s && <CourseHero course={c} versionId={v.id} versionLabel={v.label || `Version ${v.number}`} status={v.status} demo={v.is_demo} steps={s} live={s.autopilot?.state === "running"} />}
       {s && (
-        <>
-          <CourseSteps courseId={c.id} courseCode={c.code} versionId={v.id} />
-          <AutoSetup versionId={v.id} run={s.autopilot} fresh={v.status === "draft" && !v.is_demo && s.done === 0} reload={steps.reload} courseId={c.id} />
-          {s.next && !s.autopilot && (
-            <Card className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <p className="font-semibold">Next: {s.next.action || s.next.title}</p>
-              <Link href={stepHref(s.next.key, c.id, v.id)} className="rounded-xl bg-teal px-4 py-2 font-semibold text-white">Continue: {s.next.title} →</Link>
-            </Card>
-          )}
-          <TopicBoard versionId={v.id} />
-          <div className="mt-4"><SpendCard courseId={c.id} /></div>
-        </>
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
+          <div className="min-w-0"><TopicBoard versionId={v.id} bare /></div>
+          <aside aria-label="Course tools" className="space-y-4 xl:sticky xl:top-4">
+            <VoiceCard courseId={c.id} saved={c.settings?.voice as { seconds: number; saved_at: string } | undefined} pick={c.settings?.voice_pick as string | undefined} onSaved={course.reload} />
+            <AutoSetup versionId={v.id} run={s.autopilot} fresh={v.status === "draft" && !v.is_demo && s.done === 0} reload={steps.reload} courseId={c.id} />
+            <SpendCard courseId={c.id} />
+          </aside>
+        </div>
       )}
     </>
   );

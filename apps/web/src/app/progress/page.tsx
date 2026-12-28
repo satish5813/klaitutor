@@ -7,6 +7,8 @@ import { type Home, ProgressCard } from "@/components/course-progress";
 import { Ladder, STATE_LABEL } from "@/components/ladder";
 import { Badges, LevelBar } from "@/components/game-ui";
 import { MannerCard } from "@/components/manner-card";
+import { LearningRecord } from "@/components/learning-record";
+import { MistakesCard } from "@/components/mistakes-card";
 import { Ring } from "@/components/ring";
 import { StudentHero } from "@/components/student-hero";
 import { Empty, ErrorState, Loading, StatusPill } from "@/components/ui";
@@ -119,6 +121,7 @@ function CoursePlan({ o, picker }: { o: string; picker?: React.ReactNode }) {
           <ProgressCard h={h} />
           {h.game && <Badges g={h.game} />}
           <MannerCard o={o} />
+          <MistakesCard o={o} />
           {p.next && p.goal && (
             <section className="rounded-3xl bg-ink p-5 text-white">
               <p className="flex items-center gap-2 text-sm font-semibold text-marker"><Compass aria-hidden="true" size={16} />Suggested next</p>
@@ -152,6 +155,7 @@ function CoursePlan({ o, picker }: { o: string; picker?: React.ReactNode }) {
         {shown.length ? <ul className="mt-2 divide-y divide-line">{shown.map((n) => <li key={n.id} className="flex items-center justify-between gap-2 py-2 text-sm"><Link href={lessonHref(o, n.id)} className="hover:underline">{n.name}</Link><span className="flex items-center gap-2 text-muted">{n.evidence} answer{n.evidence === 1 ? "" : "s"}<StatusPill status={n.status!} /></span></li>)}</ul>
           : <p className="mt-2 text-sm text-muted">No answers yet.</p>}
         <LearningGain o={o} />
+        <div className="mt-6"><LearningRecord o={o} /></div>
         {p.recent.length > 0 && <>
           <h3 className="mt-6 font-semibold">Why each suggestion was made</h3>
           <ul className="mt-2 space-y-2">{p.recent.map((d) => (

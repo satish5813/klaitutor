@@ -64,11 +64,15 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
         throttle_fail(key)
         raise ApiError(401, "invalid_credentials", "Email or password is incorrect")
     throttle_reset(key)
+    return _start(db, request, response, user, "auth.login")
+
+
+def _start(db: Session, request: Request, response: Response, user: User, action: str) -> MeOut:
     token, csrf = create_session(db, user)
     from app.models import RoleAssignment
 
     p = Principal(user, list(db.scalars(select(RoleAssignment).where(RoleAssignment.user_id == user.id))))
-    audit(db, request, p, "auth.login", "user", user.id)
+    audit(db, request, p, action, "user", user.id)
     db.commit()
     max_age = settings.session_ttl_hours * 3600
     response.set_cookie("sid", token, httponly=True, samesite="lax", secure=settings.cookie_secure,
@@ -76,6 +80,35 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
     response.set_cookie("csrf", csrf, httponly=False, samesite="lax", secure=settings.cookie_secure,
                         max_age=max_age, path="/")
     return _me(db, p, csrf)
+
+
+# One-click demo sign-in. Off unless DEMO_QUICK_LOGIN=true, and never in production. It signs in only these fixed demo accounts, with no password
+# handled anywhere, and every use is audited. Remove with the demo: set the flag off (or delete the setting) and the endpoints answer 404.
+DEMO_ACCOUNTS = {"admin": ("Admin", "admin@demo.example.org"), "coordinator": ("Course coordinator", "coordinator@demo.example.org"),
+                 "learner": ("Learner", "learner1@demo.example.org")}
+
+
+def demo_on() -> bool:
+    return settings.demo_quick_login and settings.env != "prod"
+
+
+@router.get("/auth/demo")
+def demo_accounts():
+    return {"enabled": demo_on(), "accounts": [{"key": k, "label": v[0]} for k, v in DEMO_ACCOUNTS.items()] if demo_on() else []}
+
+
+class DemoIn(BaseModel):
+    role: str
+
+
+@router.post("/auth/demo-login", response_model=MeOut)
+def demo_login(body: DemoIn, request: Request, response: Response, db: Session = Depends(get_db)):
+    if not demo_on() or body.role not in DEMO_ACCOUNTS:
+        raise ApiError(404, "not_found", "Not found")
+    user = db.scalar(select(User).where(User.email == DEMO_ACCOUNTS[body.role][1]))
+    if not user or not user.active:
+        raise ApiError(404, "not_found", "Not found")
+    return _start(db, request, response, user, "auth.demo_login")
 
 
 @router.post("/auth/logout", status_code=204)

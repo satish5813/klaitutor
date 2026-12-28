@@ -356,8 +356,9 @@ class ModelUsage(Base, Tenanted):
     speech_seconds: Mapped[int] = mapped_column(default=0)
     cost_paise: Mapped[Decimal] = mapped_column(Numeric(24, 6), default=Decimal(0))
     price_ids: Mapped[list] = mapped_column(default=list)
-    outcome: Mapped[str] = mapped_column(String(20), default="ok")  # ok|malformed|error|unknown
+    outcome: Mapped[str] = mapped_column(String(20), default="ok")  # ok|malformed|error|unknown|declined (answer dropped: not backed by the notes)
     latency_ms: Mapped[int] = mapped_column(default=0)
+    confidence: Mapped[Decimal | None] = mapped_column(Numeric(5, 3))  # share of the answer's words found in the notes it cites (small local model only)
 
 
 # ---------------------------------------------------------------- 13 assessment authoring
@@ -440,6 +441,39 @@ class LearnerPosition(Base, Tenanted):
     format: Mapped[str] = mapped_column(String(60))
     position: Mapped[dict] = mapped_column(default=dict)
     updated_at: Mapped[datetime | None]
+
+
+class TopicMark(Base, Tenanted):
+    """The learner's own flags on a topic: read it, has a doubt, wants another example. Private to the learner; staff see class totals only."""
+    __tablename__ = "topic_mark"
+    __table_args__ = (UniqueConstraint("user_id", "version_id", "node_id"),)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("app_user.id"), index=True)
+    version_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("course_version.id", ondelete="CASCADE"))
+    node_id: Mapped[str] = mapped_column(String(80))
+    marks: Mapped[list] = mapped_column(default=list)  # any of: read | doubt | example
+    updated_at: Mapped[datetime | None]
+
+
+class PersonalModel(Base, Tenanted):
+    """A learner's choice about a personal tutor model. Only meaningful when the server switch PERSONAL_MODELS is on; off by default."""
+    __tablename__ = "personal_model"
+    __table_args__ = (UniqueConstraint("user_id"),)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("app_user.id"), index=True)
+    consent: Mapped[bool] = mapped_column(Boolean, default=False)
+    consented_at: Mapped[datetime | None]
+    status: Mapped[str] = mapped_column(String(20), default="collecting")  # collecting | training | ready (the last two are set by the server's trainer)
+
+
+class PersonalExample(Base, Tenanted):
+    """One grounded tutor answer kept, with the learner's agreement, as a training example for their own model. Deleted with the consent."""
+    __tablename__ = "personal_example"
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("app_user.id"), index=True)
+    version_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("course_version.id", ondelete="CASCADE"))
+    node_id: Mapped[str] = mapped_column(String(80))
+    question: Mapped[str] = mapped_column(String(400))
+    answer: Mapped[str] = mapped_column(Text)
+    citations: Mapped[list] = mapped_column(default=list)
+    note: Mapped[str] = mapped_column(Text, default="")  # the teaching note the tutor had when it answered
 
 
 # ---------------------------------------------------------------- 15-17 knowledge state (written by the rule engine)

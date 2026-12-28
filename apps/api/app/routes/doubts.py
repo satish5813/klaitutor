@@ -226,6 +226,12 @@ def admin_slm(offering_id: uuid.UUID | None = None, db: Session = Depends(get_db
         t = doubts.training_counts(db, off.current_version_id)
         steps = max(30, 3 * round(0.9 * t["pairs"]) // 2)
         out |= {"training": t, "steps": steps, "command": slm.command(steps)}
+        out["stats"] = {"usage": slm.usage(db, p.tenant_id), "material": slm.material(db, off.current_version_id), "run": slm.training(),
+                        "learners": doubts.learning(db, off.id, off.current_version_id)["students"], "slips": slm.slips(db, off.current_version_id)}
+        run = slm.training()
+        vid = off.current_version_id
+        out["stats"] |= {"behaviour": slm.behaviour(db, vid, off.id), "teaching": slm.teaching(db, p.tenant_id, vid, off.id),
+                         "areas": slm.areas(db, vid, (run["runs"] or [None])[-1])}
     return out
 
 

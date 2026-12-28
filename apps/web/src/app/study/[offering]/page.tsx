@@ -100,6 +100,7 @@ function Tree({ data, sel, onSelect, gapsOnly }: { data: MapData; sel: string; o
   const keep = (n: MapNode): boolean => !gapsOnly || (LEARNABLE.has(n.kind) ? isGap(n) : data.nodes.some((k) => k.parent === n.id && keep(k)));
   const [open, setOpen] = useState<Set<string>>(() => gapsOnly ? new Set(data.nodes.map((n) => n.id)) : new Set([data.root, idx.branch(sel) ?? ""]));
   const children = (id: string) => data.nodes.filter((n) => n.parent === id && keep(n));
+  const demoTopics = (id: string): number => (idx.byId.get(id)?.demo_media ? 1 : 0) + data.nodes.filter((k) => k.parent === id).reduce((t, k) => t + demoTopics(k.id), 0);
   const ref = useRef<HTMLUListElement>(null);
   const toggle = (id: string, v?: boolean) => setOpen((s) => { const n = new Set(s); if (v ?? !n.has(id)) n.add(id); else n.delete(id); return n; });
   const onKey = (e: React.KeyboardEvent, id: string, hasKids: boolean) => {
@@ -119,7 +120,7 @@ function Tree({ data, sel, onSelect, gapsOnly }: { data: MapData; sel: string; o
         <button onKeyDown={(e) => onKey(e, id, kids.length > 0)} onClick={() => { onSelect(id); if (kids.length) toggle(id); }}
           className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-2 text-left text-sm hover:bg-canvas ${id === sel ? "bg-teal/10 font-semibold" : ""}`} style={{ paddingLeft: depth * 14 }}>
           <span>{kids.length ? <span aria-hidden="true" className="mr-1 inline-block w-3">{expanded ? "▾" : "▸"}</span> : <span className="mr-1 inline-block w-3" />}{n.name}{n.kind === "concept" || n.kind === "foundation" ? <span className="ml-1 font-mono text-[11px] text-muted">{n.id}</span> : null}</span>
-          <span className="flex shrink-0 items-center gap-1">{n.material && n.material !== "ready" && <span className="rounded border border-dashed border-line px-1 text-[11px] text-muted">{MATERIAL[n.material]}</span>}
+          <span className="flex shrink-0 items-center gap-1">{demoTopics(id) > 0 && <span className="rounded-full bg-violet-700 px-2 py-0.5 text-[11px] font-bold text-white">{n.demo_media ? `Demo${n.demo_media.videos ? ` ▶${n.demo_media.videos}` : ""}${n.demo_media.pictures ? ` 🖼${n.demo_media.pictures}` : ""}` : `Demo ×${demoTopics(id)}`}</span>}{n.material && n.material !== "ready" && <span className="rounded border border-dashed border-line px-1 text-[11px] text-muted">{MATERIAL[n.material]}</span>}
             {n.status && <StatusPill status={n.status} compact />}</span>
         </button>
         {kids.length > 0 && expanded && <ul role="group">{kids.map((k) => render(k.id, depth + 1))}</ul>}

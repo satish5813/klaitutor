@@ -9,7 +9,7 @@ from app import coursemap, graph, progress
 from app.db import get_db
 from app.errors import not_found
 from app.models import Asset, Course, CourseVersion, Mapping, OrgUnit, OutcomeLink
-from app.routes.study import learner_version
+from app.routes.study import demo_media, learner_version
 from app.security import Principal, current_principal
 
 router = APIRouter(tags=["map"])
@@ -37,6 +37,10 @@ def my_map(offering_id: uuid.UUID, response: Response, db: Session = Depends(get
     recent = max((x for x in data["positions"] if x.format != "map"), key=lambda x: x.updated_at, default=None)
     response.headers["Cache-Control"] = "no-store"  # evidence overlays change after every attempt
     nodes = [progress.node_summary(data, n, names) for n in data["nodes"]]
+    dm = demo_media(db, v)
+    for n in nodes:
+        if n["id"] in dm:
+            n["demo_media"] = dm[n["id"]]
     learnable = [n for n in nodes if n["kind"] in progress.LEARNABLE]
     current = recent.node_id if recent else next((n["id"] for n in learnable if n["kind"] == "concept" and n["status"] != "verified"), None)
     return {

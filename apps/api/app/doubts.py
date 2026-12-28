@@ -15,13 +15,25 @@ from app.models import Asset, CourseVersion, Faq, SourceDocument, SourcePage
 STOP = set("a an the is are was were be to of in on for and or what why how does do did i my me it this that with from by as at can "
            "you your we our when which who whom there their than then so if not no".split())
 FAQ_MATCH, NOTES_MATCH, AI_FLOOR = 0.5, 0.5, 0.25
-LOCAL_GROUNDED = 0.3  # share of a local model's answer words found in the passages it cites
+LOCAL_GROUNDED = 0.15  # share of a local model's answer words found in the passages it cites (a fair paraphrase scores 0.2-0.5, an answer from memory ~0)
+LOCAL_SHARED = 4  # and at least this many distinct words in common, so two stray matches never pass
 CLEARED = ("owned", "licensed", "open")
 LESSON_PARTS = ("what", "why", "analogy", "failure_mode", "industry_task", "solution")
 
 
 def tokens(s: str) -> set[str]:
     return {t for t in re.findall(r"[\wఀ-౿]+", s.casefold()) if t not in STOP and len(t) > 1}
+
+
+def grounded(answer: str, texts: list[str]) -> bool:
+    """A small model's answer counts as backed by the passages it cites when enough of its words come from them."""
+    joined = " ".join(texts)
+    return coverage(answer, joined) >= LOCAL_GROUNDED and len(tokens(answer) & tokens(joined)) >= LOCAL_SHARED
+
+
+def confidence(answer: str, texts: list[str]) -> float:
+    """How much of the answer's wording comes from the notes it cites (0 to 1)."""
+    return coverage(answer, " ".join(texts))
 
 
 def jaccard(a: str, b: str) -> float:
@@ -70,6 +82,16 @@ def passages(db: Session, vid, node: str | None, language: str) -> list[dict]:
             if c.get(part):
                 label = f"{c.get('title') or a.node_id} · {part.replace('_', ' ')}"
                 out.append({"id": f"{a.key}#{part}", "text": str(c[part]), "label": label, "node": a.node_id})
+        title = c.get("title") or a.node_id
+        for i, t in enumerate(c.get("key_terms") or []):
+            if t.get("term") and t.get("meaning"):
+                out.append({"id": f"{a.key}#term{i + 1}", "text": f"{t['term']}: {t['meaning']}", "label": f"{title} · key term", "node": a.node_id})
+        for i, m in enumerate(c.get("mistakes") or []):
+            if m.get("mistake"):
+                fix = f" Fix: {m['fix']}" if m.get("fix") else ""
+                out.append({"id": f"{a.key}#mistake{i + 1}", "text": m["mistake"] + fix, "label": f"{title} · common mistake", "node": a.node_id})
+        for i, r in enumerate(c.get("recap") or []):
+            out.append({"id": f"{a.key}#recap{i + 1}", "text": str(r), "label": f"{title} · recap", "node": a.node_id})
         for i, st in enumerate((c.get("worked_example") or {}).get("steps") or []):
             out.append({"id": f"{a.key}#example{i + 1}", "text": f"{st.get('say', '')} {st.get('result', '')}", "label": "Worked example", "node": a.node_id})
     v = db.get(CourseVersion, vid)
@@ -87,6 +109,18 @@ def passages(db: Session, vid, node: str | None, language: str) -> list[dict]:
 def rank(q: str, ps: list[dict], node: str | None) -> list[tuple[float, dict]]:
     scored = [(coverage(q, p["text"]) + (0.05 if node and p["node"] == node else 0), p) for p in ps]
     return sorted((x for x in scored if x[0] > 0), key=lambda x: -x[0])
+
+
+def rank_notes_first(q: str, ps: list[dict], node: str | None, n: int = 4) -> list[tuple[float, dict]]:
+    """For a small model: the approved notes decide, so the prompt stays short and on topic. Raw source pages (often long, with page furniture)
+    are used only when no approved note matches, and then as short paragraphs, never whole pages."""
+    notes = [p for p in ps if not p["id"].startswith("src:")]
+    best = rank(q, notes, node)[:n]
+    if best and best[0][0] >= AI_FLOOR:
+        return best
+    chunks = [{**p, "id": f"{p['id']}#{i}", "text": c} for p in ps if p["id"].startswith("src:")
+              for i, c in enumerate(x.strip() for x in re.split(r"\n\s*\n|(?<=[.!?])\s{2,}", p["text"]) if len(x.strip()) > 40)]
+    return (best + rank(q, chunks, node))[:2] if best else rank(q, chunks, node)[:n]
 
 
 def answer(db: Session, *, tenant_id, user_id, vid, course_id, node: str | None, language: str, q: str) -> dict:
@@ -114,8 +148,10 @@ def answer(db: Session, *, tenant_id, user_id, vid, course_id, node: str | None,
             d = r.data or {}
             cites = [c for c in d.get("citations", []) if c in labels]
             ok = r.status == "ok" and bool(d.get("supported")) and bool(cites) and not r.issues
-            if ok and r.provider == "local":  # a small model may answer from memory and still "cite": keep only what the cited text backs
-                ok = coverage(d.get("answer", ""), " ".join(sp["text"] for sp in spans if sp["id"] in cites)) >= LOCAL_GROUNDED
+            if r.provider == "local":  # a small model may answer from memory and still "cite": keep only what the cited text backs
+                cited = [sp["text"] for sp in spans if sp["id"] in cites]
+                ok = ok and grounded(d.get("answer", ""), cited)
+                gateway.rate(db, r.usage_id, confidence(d.get("answer", ""), cited), not ok)
             if ok:
                 f = Faq(tenant_id=tenant_id, version_id=vid, node_id=node, language=language, question=q, answer=d["answer"], origin="generated",
                         status="draft", supported=True, owner_id=user_id, citations=[{"id": c, "label": labels[c]} for c in cites],
@@ -140,6 +176,13 @@ def deidentified(text: str, names: list[str]) -> bool:
 
 
 MIN_TRAIN = 300  # approved questions and answers wanted before a fine-tune is worth the time
+
+
+def local_on(db: Session, tenant_id) -> bool:
+    """The small model on this server is set up and AI mode is On. Explain-again and the notes chat use only this, never the paid model."""
+    from app import aiconfig
+    from app.config import settings
+    return bool(settings.local_llm_model) and aiconfig.get(db, tenant_id).mode == "live"
 
 
 def training_counts(db: Session, vid) -> dict:

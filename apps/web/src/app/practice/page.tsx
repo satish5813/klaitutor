@@ -10,6 +10,7 @@ import { StudentShell } from "@/components/shell";
 import type { SyllabusMapT } from "@/components/syllabus-map";
 import type { Home } from "@/components/course-progress";
 import { LevelBar } from "@/components/game-ui";
+import { TopicMarks, useMarks } from "@/components/topic-marks";
 import { StudentHero, Streak } from "@/components/student-hero";
 import { Button, Card, Dialog, Empty, ErrorState, inputCls, Loading } from "@/components/ui";
 import { type Item, TestRow as Row } from "@/components/test-row";
@@ -51,6 +52,7 @@ type HomeT = { weeks: { name: string; topics: { node: string; status: TopicState
 function Topics({ o }: { o: string }) {
   const q = useQuery(`syllabus-map:${o}`, () => call<SyllabusMapT>("GET", `/api/v1/offerings/${o}/syllabus-map`));
   const home = useQuery(`home:${o}`, () => call<HomeT>("GET", `/api/v1/me/home?offering_id=${o}`));
+  const { marks, set } = useMarks(o);
   if (!q.data?.cos.length) return null;
   const d = q.data;
   const mine = Object.fromEntries((home.data?.weeks ?? []).flatMap((w) => w.topics.map((t) => [t.node, t])));
@@ -81,6 +83,7 @@ function Topics({ o }: { o: string }) {
                     <p className="flex items-center gap-2 text-sm text-muted"><Ladder passed={m?.passed} stopped={m?.stopped_at} />
                       <span>{w.name}</span><span aria-hidden="true">·</span><span className={m?.status === "weak" ? "font-semibold text-amber-800" : ""}>{STATE_LABEL[m?.status ?? "not_started"]}</span></p>
                     <p className="mt-1 text-[17px] font-semibold leading-snug">{t.name}</p>
+                    <div className="mt-2"><TopicMarks offering={o} node={t.id} name={t.name} marks={marks[t.id] ?? []} set={set} /></div>
                     {!!t.direct.length && <p className="mt-2 flex flex-wrap items-center gap-1.5 text-sm"><span className="text-muted">Read first:</span>
                       {t.direct.map((p) => <Link key={p.id} href={`/study/${o}/lesson/${encodeURIComponent(p.id)}`} className="rounded-full border border-line bg-canvas px-2.5 py-0.5 hover:border-teal hover:text-teal">{d.names[p.id] ?? p.id}</Link>)}</p>}
                   </div>

@@ -175,17 +175,26 @@ def _openai(key: str, model: str, system: str, user: str, max_output: int) -> tu
                                                    "output": u.get("completion_tokens", 0)}, j.get("id") or f"openai-{uuid.uuid4()}"
 
 
-LOCAL_OK = ("doubts",)  # what a small local model may draft; the answer still needs citations that exist in the evidence
+LOCAL_OK = ("doubts", "mistakes", "translate", "topic_view")  # what a small local model may draft; the answer still needs citations that exist in the evidence
 
 
-def _local(model: str, system: str, user: str, max_output: int, schema: dict) -> tuple[str, dict, str]:
+def _local(model: str, system: str, user: str, max_output: int, schema: dict, temperature: float = 0.1) -> tuple[str, dict, str]:
     """Ollama on this machine. The answer must fit the template schema; nothing is billed and nothing leaves the server."""
     r = httpx.post(f"{settings.local_llm_url}/api/chat", timeout=max(settings.model_timeout_s, 120),
-                   json={"model": model, "stream": False, "format": schema, "options": {"temperature": 0.1, "num_predict": max_output},
+                   json={"model": model, "stream": False, "format": schema, "options": {"temperature": temperature, "num_predict": max_output},
                          "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]})
     r.raise_for_status()
     j = r.json()
     return j["message"]["content"], {"input": j.get("prompt_eval_count", 0), "output": j.get("eval_count", 0)}, f"local-{uuid.uuid4()}"
+
+
+def rate(db: Session, usage_id, confidence: float, declined: bool) -> None:
+    """Record how well a small-model answer was backed by the notes, and whether it was dropped. Only a number about the answer; no learner text."""
+    u = db.get(ModelUsage, usage_id)
+    if u is not None:
+        u.confidence = round(confidence, 3)
+        if declined:
+            u.outcome = "declined"
 
 
 def prices(db: Session, tenant_id, provider: str, model: str) -> dict[str, ProviderPrice]:
@@ -236,7 +245,7 @@ def live_status(db: Session, tenant_id) -> dict:
 
 
 def generate(db: Session, *, tenant_id, template: str, inputs: dict, spans: list[dict], purpose: str, course_id=None,
-             job_id=None, idempotency_key: str | None = None, reviewer: bool = False, user_id=None) -> GenResult:
+             job_id=None, idempotency_key: str | None = None, reviewer: bool = False, user_id=None, temperature: float | None = None) -> GenResult:
     c = aiconfig.get(db, tenant_id)
     if c.mode == "off":
         raise AiUnavailable("AI services are turned off")
@@ -250,7 +259,8 @@ def generate(db: Session, *, tenant_id, template: str, inputs: dict, spans: list
     if local:
         provider, model, res, cost_paise = "local", local, None, Decimal(0)
         try:
-            raw, usage, req_id = _local(local, system, user, t["max_output"], t["schema"].model_json_schema())
+            more = () if temperature is None else (temperature,)  # a retry asks a little less deterministically
+            raw, usage, req_id = _local(local, system, user, t["max_output"], t["schema"].model_json_schema(), *more)
         except httpx.HTTPError:
             raise AiUnavailable("The local model is not reachable")
     elif c.mode == "fixture":

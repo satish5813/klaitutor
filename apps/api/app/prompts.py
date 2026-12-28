@@ -75,6 +75,7 @@ class WriteOut(Strict):
     key_terms: list[Term] = Field(default=[], max_length=8)
     tables: list[Table] = Field(default=[], max_length=2)
     diagrams: list[Diagram] = Field(default=[], max_length=2)
+    illustration: str = Field(default="", max_length=300)  # a picture idea for the analogy, for staff to turn into an image
 
 
 class SlideOut(Strict):
@@ -213,6 +214,28 @@ class MindmapOut(Strict):
     branches: list[Branch] = Field(min_length=2, max_length=7)
 
 
+class MistakePattern(Strict):
+    what: str  # what the answers show the learner doing
+    why: str  # why that gives the wrong answer
+    tip: str  # one concrete thing to try
+    citations: list[str]  # the answer ids it rests on
+
+
+class TopicViewOut(Strict):
+    summary: str  # where the learner stands on the topic, in plain words
+    citations: list[str]  # the fact ids it rests on
+
+
+class TranslateOut(Strict):
+    english: str  # the learner's question in clear English
+
+
+class MistakesOut(Strict):
+    summary: str
+    patterns: list[MistakePattern] = Field(max_length=3)
+    citations: list[str]
+
+
 class FeedbackOut(Strict):
     criteria: list[dict]
     missing_steps: list[str]
@@ -238,27 +261,55 @@ TEMPLATES: dict[str, dict] = {
                 "task": "From VERIFIED_LESSON return a mind map for revision: the central idea in at most 6 words and 4-6 branches "
                         "(what it is, how it works, an example, common mistakes, where it is used ...), each a label of at most 4 words "
                         "with 2-4 points of at most 10 words, in LANGUAGE. Use only the lesson. Cite the lesson id."},
-    "write": {"version": "v3", "schema": WriteOut, "max_output": 8000,
+    "write": {"version": "v4", "schema": WriteOut, "max_output": 8000,
               "task": "Using only APPROVED_SPANS for NODE, LEVEL and LANGUAGE, write at TARGET_BTL (the Bloom level the topic is "
                       "assessed at: 1-2 recall and explain, 3 apply, 4 analyse, 5-6 evaluate and create) and teach what, why, use, prior skill, measurable "
                       "target, analogy, stepwise example, common error and correction, independent transfer problem, worked key and recap. "
-                      "Write like a clear class handout: short sentences, one idea per line. In the example section put one step per line, "
-                      "each line a full step with concrete numbers, never a bare step number. Also return: key_terms (3-8 terms with a "
-                      "one-line meaning); 1-2 tables that help a student see the idea at a glance (a comparison, a decision rule or the "
-                      "example's data); and 1 diagram of the idea: flow for an ordered process, cycle for a repeating loop, tree for parts "
-                      "of a whole (each node's parent is the index of its parent node, -1 for the root). Labels at most 5 words."},
+                      "Write like a clear class handout: short sentences, one idea per line, everyday words, no filler. In the example section put one "
+                      "step per line, each line a full step with concrete numbers, never a bare step number. A student should be able to understand the "
+                      "topic from the pictures alone, so also return: key_terms (3-8 terms with a one-line meaning); 1-2 tables that show the idea at a "
+                      "glance (a comparison, a decision rule, or the example's data); and 2 diagrams: first the whole idea as a flow (ordered process), "
+                      "cycle (repeating loop) or tree (parts of a whole; each node's parent is the index of its parent node, -1 for the root), then a "
+                      "second diagram of the worked example or the common error. Diagram labels are at most 5 words and use the topic's own terms, "
+                      "never invented steps. Finally return illustration: one sentence describing a friendly picture of the analogy (objects, scene, "
+                      "colours; no words, letters, numbers or logos in the picture) that a picture-maker could draw; empty if the topic has no analogy."},
     "slides": {"version": "v1", "schema": SlidesOut, "max_output": 6000,
                "task": "From VERIFIED_LESSON return ordered slides with title, layoutId, concise blocks, speakerNotes, visualSpec, "
-                       "altText, citationIds and checkId. Use only allowed layouts. Preserve numbers, terms and units. No base64 or HTML."},
+                       "altText, citationIds and checkId. Use only allowed layouts. Preserve numbers, terms and units. No base64 or HTML. Make the deck "
+                       "visual: prefer the table or comparison layout where the lesson has a table or a contrast, keep each slide to one idea in "
+                       "short lines, and in visualSpec describe the picture or diagram that slide should carry (type and the labels, taken from the "
+                       "lesson's own diagrams and terms) so a picture can be attached."},
     "alternatives": {"version": "v1", "schema": AlternativeOut, "max_output": 2500,
                      "task": "For MISCONCEPTION and the approved lesson propose a method different from TRIED. Do not duplicate existing signatures."},
     "bank": {"version": "v1", "schema": BankOut, "max_output": 5000,
              "task": "For BLUEPRINT_CELL return independent items. No ambiguous keys. Separate scoring payload from student stem."},
     "review": {"version": "v1", "schema": ReviewOut, "max_output": 3000,
                "task": "Compare the draft with source spans. Output issues only. Do not approve, publish, grade or rewrite."},
-    "doubts": {"version": "v1", "schema": DoubtOut, "max_output": 1500,
+    "doubts": {"version": "v2", "schema": DoubtOut, "max_output": 1500,
                "task": "Answer only from provided authorised passages in the requested language with a concise explanation, a different "
-                       "worked example and one check. If evidence is insufficient, say so. Never disclose assessment keys."},
+                       "worked example and one check. If evidence is insufficient, say so. Never disclose assessment keys. If the inputs carry "
+                       "'tutoring', it is a private note on how to teach this learner: use it only to decide what to explain first and how simply, "
+                       "never repeat it, never mention the learner's marks, retakes or history, and never judge the person."},
+    "mistakes": {"version": "v1", "schema": MistakesOut, "max_output": 900,
+                 "task": "EVIDENCE lists one learner's recent wrong answers (question, what they answered, the right answer, the reason). Name up to three "
+                         "recurring mistake patterns in plain words: what the answers show the learner doing, why that leads to the wrong answer, and one "
+                         "concrete tip. Each pattern cites the answer ids it rests on. Describe the answers, never the person: no marks, no judgement "
+                         "of ability or effort, no feelings, no misconduct. If the answers show no pattern, say so."},
+    "topic_view": {"version": "v1", "schema": TopicViewOut, "max_output": 400,
+                   "task": "EVIDENCE lists facts about one learner on one topic: their own flags, counts of right and wrong answers, the practice ladder, "
+                           "the topic's prerequisite topics with how each looks, and a few recent wrong answers. In at most two short sentences state "
+                           "what the facts say, speaking to the learner as 'you', using only what a fact says, and citing the fact ids. Mention a "
+                           "prerequisite topic only if a fact names it, and never invent a topic, number or answer. Do not say 'the evidence'. Describe "
+                           "the facts, never the person: no marks, no 'mastered' or 'not mastered', no judgement of ability or effort, no feelings, and "
+                           "do not tell them what to do next (fixed rules do that). If there are too few facts, say so."},
+    "translate": {"version": "v1", "schema": TranslateOut, "max_output": 120,
+                  "task": "Translate the learner's spoken question (INPUTS.language, INPUTS.question) into one clear English question. Keep technical terms "
+                          "and names (SQL, CTE, JOIN, p-value, CEO, schema) exactly as they are. Do not answer it. Output only the translation. "
+                          "Examples: 'CTE అంటే ఏమిటి?' -> 'What is a CTE?'; 'LEFT JOIN కి ఒక ఉదాహరణ చెప్పండి?' -> 'Give an example of a LEFT JOIN.'; "
+                          "'star schema ఎలా పనిచేస్తుంది?' -> 'How does a star schema work?'; 'इसे आसान भाषा में समझाइए?' -> 'Explain this in simple words.'. "
+                          "Word help: ఏమిటి/क्या = what is; తేడా/अंतर = difference; ఉదాహరణ/उदाहरण = example; ఎందుకు/क्यों = why; ఎలా/कैसे = how; "
+                          "సులభంగా చెప్పండి/आसान भाषा में बताइए = explain in simple words; అర్థం కాలేదు/समझ नहीं आया = I did not understand; "
+                          "తప్పులు/गलतियाँ = mistakes."},
     "feedback": {"version": "v1", "schema": FeedbackOut, "max_output": 2000,
                  "task": "Compare the de-identified submission with the rubric. Quote observable evidence by criterion, missing steps and "
                          "one coaching question. Suggestions only: no mark, personality judgement or misconduct claim."},

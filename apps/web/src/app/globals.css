@@ -69,6 +69,10 @@ button:not(:disabled):active, a[class*="rounded"]:active { transform: scale(.98)
 main#main { animation: page-in .28s cubic-bezier(.2,.7,.2,1) both; }
 @keyframes sheet-in { from { opacity: 0; transform: translateY(10px) scale(.99); } to { opacity: 1; transform: none; } }
 dialog[open] { animation: sheet-in .22s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes drawer-in { from { opacity: 0; transform: translateX(48px); } to { opacity: 1; transform: none; } }
+dialog.drawer[open] { animation: drawer-in .3s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes pop-in { from { opacity: 0; transform: scale(.7); } to { opacity: 1; transform: none; } }
+.pop { animation: pop-in .22s cubic-bezier(.3,1.4,.5,1) both; }
 details > summary ~ * { animation: page-in .2s ease both; }
 html { scroll-behavior: smooth; }
 

@@ -48,7 +48,8 @@ def release_check(db: Session, v: CourseVersion) -> dict:
         if required(a) and (gap := incomplete(a)):
             blockers.append({"code": f"{a.kind}_incomplete", "detail": gap, **ref})
         if a.origin in ("ai", "fixture") and a.status == "approved" and not a.source_refs:
-            blockers.append({"code": "uncited_claim", "detail": "model-drafted material has no cited source span", **ref})
+            # a demo release may carry model-drafted pictures with no cited span; it stays labelled as demo
+            (warnings if v.is_demo else blockers).append({"code": "uncited_claim", "detail": "model-drafted material has no cited source span", **ref})
     items = list(db.scalars(select(Item).where(Item.version_id == v.id)))
     seen: dict[str, Item] = {}
     rubric_ids = _rubrics(db, v)

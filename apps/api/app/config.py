@@ -10,9 +10,12 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     env: Literal["dev", "test", "prod"] = "dev"
+    demo_quick_login: bool = False  # one-click sign-in buttons for the demo accounts; never honoured when env is "prod"
     database_url: str = "postgresql+psycopg://localhost/tutor_dev"
     redis_url: str = "redis://localhost:6379/0"
     celery_eager: bool = True  # run jobs inline when no Redis/worker is available
+    personal_models: bool = False  # server switch (PERSONAL_MODELS): learners who agree have their tutor answers kept as examples for a personal model
+    build_media: bool = True  # a build also makes a picture and a whiteboard video per topic, locally
     jobs_in_background: bool = True  # with celery_eager: run them in a background thread so a build request returns at once
     storage_dir: str = "var/objects"
     s3_endpoint: str | None = None

@@ -4,9 +4,15 @@ Plain counts and fixed rules only. It says what the answers show (hints, repeats
 harder); it never guesses feelings or intent, never changes a mark, never penalises, and a model is not involved. Shown to the
 learner about themselves, and to teachers only as class totals."""
 from collections import Counter
-from datetime import timedelta
+from datetime import UTC, timedelta
 
 IST = timedelta(hours=5, minutes=30)
+
+
+def ist_date(at):
+    """The India date of a stored time. The database may hand back times in its own zone, so go through UTC first."""
+    return (at.astimezone(UTC) + IST).date()
+
 LEVELS = ["", "Remember", "Understand", "Apply", "Analyse", "Evaluate", "Create"]
 MIN_ANSWERS = 10   # fewer answers than this and we say so instead of drawing conclusions
 MIN_GROUP = 3      # a class summary needs at least this many learners, so no one can be picked out
@@ -45,7 +51,7 @@ def summarize(rows: list[tuple], today) -> dict:
         ys = [r for r in new if r[4] == b]
         by_btl[b] = {"level": LEVELS[b] if b < len(LEVELS) else str(b), "answers": len(ys), "percent": round(100 * sum(bool(y[0]) for y in ys) / len(ys))}
     errors = Counter(r[3] for r in new if not r[0] and r[3])
-    days = {(r[5] + IST).date() for r in new if (today - (r[5] + IST).date()).days < 14}
+    days = {ist_date(r[5]) for r in new if (today - ist_date(r[5])).days < 14}
     out = {"policy": "manner-v1", "answers": n, "accuracy": round(100 * right / n) if n else None,
            "hint_rate": round(100 * len(hinted) / n) if n else None,
            "right_with_hint": round(100 * sum(bool(r[0]) for r in hinted) / len(hinted)) if hinted else None,

@@ -2,11 +2,12 @@
 import uuid
 
 from fastapi import APIRouter, Depends, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app import assets, verify, videos
+from app import assets, explainer, illustrate, verify, videos
 from app.db import get_db
 from app.errors import ApiError, forbidden, not_found
 from app.models import Asset, Enrollment, KnowledgeNode, Offering
@@ -110,7 +111,7 @@ class VideoIn(BaseModel):
 
 
 def video_out(a: Asset) -> dict:
-    return {"id": str(a.id), "status": a.status} | {k: a.content.get(k) for k in ("title", "url", "start", "end", "note", "provider", "embed")}
+    return {"id": str(a.id), "status": a.status} | {k: a.content.get(k) for k in ("title", "url", "start", "end", "note", "provider", "embed", "ai", "seconds")}
 
 
 @router.post("/versions/{version_id}/topics/{node_id}/videos", status_code=201)
@@ -138,6 +139,72 @@ def add_video(version_id: uuid.UUID, node_id: str, body: VideoIn, request: Reque
     audit(db, request, p, "asset.video_add", "asset", a.id, node=node_id, provider=media["provider"])
     db.commit()
     return video_out(a)
+
+
+class IllustrationIn(BaseModel):
+    idea: str = Field(default="", max_length=300)  # blank: the picture idea the notes carry, else their analogy
+
+
+def image_out(a: Asset) -> dict:
+    return {"id": str(a.id), "status": a.status} | {k: a.content.get(k) for k in ("state", "url", "idea", "alt", "error", "model", "role")}
+
+
+@router.post("/versions/{version_id}/topics/{node_id}/illustration", status_code=202)
+def add_illustration(version_id: uuid.UUID, node_id: str, body: IllustrationIn, request: Request, db: Session = Depends(get_db),
+                     p: Principal = Depends(require_staff)):
+    """Draw one picture of a topic's analogy with the local image model. Free, about 40 seconds, saved as a draft that goes through Review & release."""
+    if not p.any_role("admin", "coordinator", "faculty"):
+        raise forbidden()
+    v = load_version(db, p, version_id)
+    if v.status != "draft":
+        raise ApiError(409, "version_frozen", "Published releases are frozen. Create a new draft version to add pictures.")
+    if not illustrate.available():
+        raise ApiError(503, "no_image_model", "The local image model is not installed on this server")
+    if not db.scalar(select(KnowledgeNode.id).where(KnowledgeNode.version_id == v.id, KnowledgeNode.external_id == node_id)):
+        raise not_found("topic")
+    mine = list(db.scalars(select(Asset).where(Asset.version_id == v.id, Asset.node_id == node_id, Asset.kind == "image", Asset.status != "rejected")))
+    if any(m.content.get("state") == "generating" for m in mine):
+        raise ApiError(409, "already_drawing", "A picture for this topic is already being drawn")
+    lesson = db.scalar(select(Asset).where(Asset.version_id == v.id, Asset.node_id == node_id, Asset.kind == "lesson", Asset.language == "en"))
+    idea = body.idea.strip() or illustrate.idea_of(lesson.content if lesson else {})
+    if not idea:
+        raise ApiError(422, "no_idea", "These notes have no analogy to draw. Type what the picture should show.")
+    content = {"idea": idea, "prompt": illustrate.STYLE + idea, "alt": f"Illustration: {idea[:140]}", "state": "generating", "url": None,
+               "model": illustrate.NAME, "seed": len(mine) + 7, "added_by": p.user.display_name}
+    key = f"image:{node_id}:{uuid.uuid4().hex[:8]}"
+    a, _ = assets.save(db, v, key, node_id=node_id, kind="image", content=content, origin="ai", status="draft", user_id=p.id, note="picture requested")
+    a.rights = "owned"  # drawn here by an Apache-2.0 model; the person who asks for it owns the result
+    audit(db, request, p, "asset.illustration_add", "asset", a.id, node=node_id)
+    db.commit()
+    illustrate.start(a.id)
+    return image_out(a)
+
+
+@router.get("/versions/{version_id}/topics/{node_id}/illustrations")
+def list_illustrations(version_id: uuid.UUID, node_id: str, db: Session = Depends(get_db), p: Principal = Depends(require_staff)):
+    v = load_version(db, p, version_id)
+    rows = db.scalars(select(Asset).where(Asset.version_id == v.id, Asset.node_id == node_id, Asset.kind == "image").order_by(Asset.updated_at.desc()))
+    return {"available": illustrate.available(), "items": [image_out(a) for a in rows]}
+
+
+def _media_file(db: Session, p: Principal, asset_id: uuid.UUID, kind: str, f, mime: str):
+    """A generated file: staff can see any in their tenant; a learner only an approved one in a version they are enrolled in."""
+    a = db.get(Asset, asset_id)
+    ok = a is not None and a.kind == kind and a.tenant_id == p.tenant_id and (p.any_role("admin", "coordinator", "faculty", "auditor") or (
+        a.status == "approved" and a.version_id in learner_version_ids(db, p)))
+    if not ok or not f.exists():
+        raise not_found("file")
+    return FileResponse(f, media_type=mime, headers={"Cache-Control": "private, max-age=3600"})
+
+
+@router.get("/images/{asset_id}")
+def image_file(asset_id: uuid.UUID, db: Session = Depends(get_db), p: Principal = Depends(current_principal)):
+    return _media_file(db, p, asset_id, "image", illustrate.OUT / f"{asset_id}.png", "image/png")
+
+
+@router.get("/clips/{asset_id}")
+def clip_file(asset_id: uuid.UUID, db: Session = Depends(get_db), p: Principal = Depends(current_principal)):
+    return _media_file(db, p, asset_id, "video", explainer.OUT / f"{asset_id}.mp4", "video/mp4")
 
 
 @router.post("/assets/{asset_id}/verify")
