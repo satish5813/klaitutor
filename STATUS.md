@@ -1434,3 +1434,6 @@ adapter stays in place, unused unless configured.
 - `board.html`: new `formula` scene (stacked fraction). Handles one a = num/den formula per topic.
 - Now in the repo: `apps/api/scripts/explainer/formula_video.py <version_id> <node> <out.mp4> [--dry]` (no arguments: runs its own checks). It writes a local file for review only; it adds nothing to any course version. Test: `tests/test_55_formula_video.py` (4 tests: formula from LaTeX, code sums, good words pass, each caught slip fails). Full backend suite: 268 passed (also covers the earlier demo-release changes in `release.py`, `study.py`, `map.py`).
 - Renders must run with the Mac awake (two overnight renders took 7 h and 27 h; with `caffeinate -dis` it took 580 s).
+
+## SLM admin tab shown again (2026-12-28)
+- The "SLM" item in the admin sidebar and the full /admin/slm page (training progress, overview, training, learner answers, how it works) now show to admins and coordinators always. `NEXT_PUBLIC_SLM_DETAIL` now only controls the learner-side wording (model name hidden from learners in demo mode). Checked in the browser as the demo admin; tsc and eslint clean.

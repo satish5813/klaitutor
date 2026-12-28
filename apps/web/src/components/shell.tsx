@@ -4,7 +4,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { useContext, useEffect, type ReactNode } from "react";
 import { api } from "@/lib/api";
 import { LocaleCtx, useT } from "@/lib/i18n";
-import { SLM_DETAIL } from "@/lib/demo";
 import { hasRole, homeFor, isStaff, useSession } from "@/lib/session";
 import { BookOpen, Brain, ChartNoAxesColumn, ClipboardList, GraduationCap, House, LogOut, MessageCircleQuestion, PencilLine, Settings, Users, type LucideIcon } from "lucide-react";
 import { BrandMark, FACETS, PRODUCT } from "./brand";
@@ -42,8 +41,7 @@ const ADMIN_NAV: NavItem[] = [
     { href: "/reports/attainment", label: "Attainment", roles: STAFF },
     { href: "/management", label: "Management", roles: OFFICE },
     { href: "/admin/costs", label: "Costs", roles: OFFICE }] },
-  // hidden in demo mode; NEXT_PUBLIC_SLM_DETAIL=1 brings it back
-  ...(SLM_DETAIL ? [{ href: "/admin/slm", label: "SLM", roles: ["admin", "coordinator"], icon: Brain, match: /^\/admin\/slm/ } as NavItem] : []),
+  { href: "/admin/slm", label: "SLM", roles: ["admin", "coordinator"], icon: Brain, match: /^\/admin\/slm/ },
   { href: "/admin/settings", label: "Settings", roles: OFFICE, icon: Settings, match: /^\/(admin\/(settings|models|proctoring)|integrations)/, children: [
     { href: "/admin/settings", label: "AI setup", roles: OFFICE },
     { href: "/admin/models", label: "Models & usage", roles: ["admin"] },

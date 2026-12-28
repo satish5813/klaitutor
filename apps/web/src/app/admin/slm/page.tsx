@@ -258,28 +258,8 @@ function Body({ o }: { o?: string }) {
   );
 }
 
-// Demo mode: the numbers stay on the server; the page only says the model is being prepared. Set NEXT_PUBLIC_SLM_DETAIL=1 to bring them back.
-const DETAIL = process.env.NEXT_PUBLIC_SLM_DETAIL === "1";
-
-function Brief() {
-  return (
-    <AdminShell>
-      <PageHeader eyebrow="Settings" title="SLM" lead="The small model that will run on this server and help with doubts and study tips." />
-      <Card aria-label="SLM status" className="max-w-2xl">
-        <div className="flex items-start gap-4">
-          <span aria-hidden="true" className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-lavender text-lavender-strong"><Brain className="h-6 w-6" /></span>
-          <div>
-            <h2 className="flex flex-wrap items-center gap-2 text-lg font-semibold">Prepared, training in progress <Badge tone="lavender">Training</Badge></h2>
-            <p className="mt-1 text-muted">The model and its training material are ready. It is being trained on this course&apos;s approved notes. Until it is released, doubts and study tips are answered from the notes as before.</p>
-          </div>
-        </div>
-      </Card>
-    </AdminShell>
-  );
-}
-
 export default function Page() {
-  return DETAIL ? <Full /> : <Brief />;
+  return <Full />;
 }
 
 function Full() {
