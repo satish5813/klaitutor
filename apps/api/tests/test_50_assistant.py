@@ -111,7 +111,7 @@ def test_training_set_includes_notes_splits_cleanly_and_the_slm_tab_is_admin_onl
         assert set(j["local"]) == {"model", "url", "reachable", "installed"}
         st = j["stats"]
         assert set(st) == {"usage", "material", "run", "learners", "slips", "behaviour", "teaching", "areas"} and st["material"]["note_passages"] > 0
-        assert st["usage"]["local"]["calls"] >= 0 and "saved_rupees_estimate" in st["usage"] and all(x["learners"] >= 3 for x in st["slips"])
+        assert st["usage"]["local"]["calls"] >= 0 and "saved_rupees_estimate" in st["usage"] and isinstance(st["material"]["bank"], dict) and all(x["learners"] >= 3 for x in st["slips"])
     assert as_user("a@a.example.org").get(f"{API}/admin/slm").status_code in (401, 403, 404)
 
 

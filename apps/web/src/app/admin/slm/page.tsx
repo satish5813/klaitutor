@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Brain, CheckCircle2, CircleAlert, Download } from "lucide-react";
 import { AdminShell } from "@/components/shell";
+import { Journey } from "@/components/slm-journey";
 import { Badge, Button, Card, Empty, ErrorState, Loading, PageHeader } from "@/components/ui";
 import { call } from "@/lib/api";
 import { useQuery } from "@/lib/hooks";
@@ -14,11 +15,11 @@ type Slm = {
   stats?: Stats;
 };
 type Side = { calls: number; tokens: number; avg_seconds: number | null; since?: string | null; rupees?: number;
-  by_purpose: { purpose: string; calls: number; seconds: number; in_tokens: number; out_tokens: number }[] };
+  by_purpose: { purpose: string; calls: number; seconds: number; in_tokens: number; out_tokens: number; rupees?: number }[] };
 type Cmp = { json: number; right_call: number; refusals: number; cites_right: number; backed: number };
 type Stats = {
   usage: { local: Side; paid: Side; saved_rupees_estimate: number };
-  material: { topics: number; topics_with_notes: number; note_passages: number; by_kind: Record<string, number>; source_pages: number };
+  material: { topics: number; bank: Record<string, number>; topics_with_notes: number; note_passages: number; by_kind: Record<string, number>; source_pages: number };
   behaviour: { shown: boolean; note?: string; learners?: number; answers?: number; right_percent?: number; hint_percent?: number;
     weakest_topics?: { topic: string; answers: number; learners: number; wrong_percent: number }[]; by_hour?: number[];
     flagged_topics?: { topic: string; doubt: number; example: number; read: number }[] };
@@ -190,6 +191,13 @@ function How() {
 const TABS = [["overview", "Overview"], ["training", "Training"], ["learners", "Learner answers"], ["teaching", "Teaching and confidence"], ["how", "How it works"]] as const;
 const MODE: Record<string, string> = { off: "Off", fixture: "Sample drafts", live: "On" };
 
+function journey(s: Stats) {
+  const r = s.run.results.at(-1);
+  return { paid: s.usage.paid, local: s.usage.local, saved: s.usage.saved_rupees_estimate, notes: s.material.note_passages, topics: s.material.topics_with_notes,
+    bank: s.material.bank ?? {}, rows: s.run.examples.train ?? 0, steps: s.run.runs.reduce((a, x) => a + x.step, 0),
+    result: r && { run: r.run, answerable: r.held_out.answerable, base: r.base.backed, tuned: r.tuned.backed } };
+}
+
 function Body({ o }: { o?: string }) {
   const q = useQuery(`slm:${o ?? ""}`, () => call<Slm>("GET", `/api/v1/admin/slm${o ? `?offering_id=${o}` : ""}`));
   const [copied, setCopied] = useState(false);
@@ -201,6 +209,7 @@ function Body({ o }: { o?: string }) {
   const href = (s: string) => `/api/v1/faculty/offerings/${o}/assistant/training-set${s}`;
   return (
     <div className="space-y-6">
+      {d.stats && tab === "overview" && <Journey d={journey(d.stats)} />}
       {d.stats && <TrainingStatus s={d.stats} served={l.model} />}
       <div role="tablist" aria-label="SLM sections" className="flex flex-wrap gap-2">{TABS.map(([k, n]) => (
         <button key={k} role="tab" type="button" aria-selected={tab === k} onClick={() => setTab(k)}

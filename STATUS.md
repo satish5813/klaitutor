@@ -1437,3 +1437,6 @@ adapter stays in place, unused unless configured.
 
 ## SLM admin tab shown again (2026-12-28)
 - The "SLM" item in the admin sidebar and the full /admin/slm page (training progress, overview, training, learner answers, how it works) now show to admins and coordinators always. `NEXT_PUBLIC_SLM_DETAIL` now only controls the learner-side wording (model name hidden from learners in demo mode). Checked in the browser as the demo admin; tsc and eslint clean.
+
+## SLM tab: animated cost story (2026-12-28)
+- The SLM tab's Overview opens with an animated four-step flow: cloud AI drafts the course (paid, by job), teachers approve it (note passages, question bank), the SLM learns it on this Mac (rows, steps, before/after score), students get local answers (₹0, with the estimated cloud cost avoided). A slider shows answer cost as monthly use grows (estimate, labelled). All numbers come from `/admin/slm`; `usage.by_purpose` now carries rupees and `material.bank` counts questions by type. Reduced motion is respected. Checked in the browser; tsc, eslint, ruff clean.

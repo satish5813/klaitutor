@@ -67,7 +67,7 @@ def usage(db: Session, tenant_id) -> dict:
         else:
             side["since"] = min(filter(None, [side["since"], first])) if side["since"] else first
         side["by_purpose"].append({"purpose": purpose, "calls": n, "seconds": round(float(ms or 0) / 1000, 1), "in_tokens": round(float(tin or 0)),
-                                   "out_tokens": round(float(tout or 0))})
+                                   "out_tokens": round(float(tout or 0)), "rupees": round(float(paise or 0) / 100, 2)})
     for side in out.values():
         side["avg_seconds"] = round(sum(x["seconds"] * x["calls"] for x in side["by_purpose"]) / side["calls"], 1) if side["calls"] else None
     paid_rate = out["paid"]["rupees"] / out["paid"]["tokens"] if out["paid"]["tokens"] else 0
@@ -87,8 +87,10 @@ def material(db: Session, vid) -> dict:
     for p in notes:
         k = re.sub(r"\d+$", "", p["id"].rsplit("#", 1)[-1])
         kinds[k] = kinds.get(k, 0) + 1
+    from app.models import Item
     topics = db.scalar(select(func.count()).select_from(KnowledgeNode).where(KnowledgeNode.version_id == vid))
-    return {"topics": topics, "topics_with_notes": len({p["node"] for p in notes if p["node"]}), "note_passages": len(notes), "by_kind": kinds,
+    bank = dict(db.execute(select(Item.type, func.count()).where(Item.version_id == vid).group_by(Item.type)).all())
+    return {"topics": topics, "bank": bank, "topics_with_notes": len({p["node"] for p in notes if p["node"]}), "note_passages": len(notes), "by_kind": kinds,
             "source_pages": len(ps) - len(notes)}
 
 
