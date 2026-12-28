@@ -218,7 +218,7 @@ def assistant_training_set(offering_id: uuid.UUID, request: Request, split: str 
 @router.get("/admin/slm")
 def admin_slm(offering_id: uuid.UUID | None = None, db: Session = Depends(get_db), p: Principal = Depends(require("admin", "coordinator"))):
     """The SLM tab: the local model, the paid model's mode, the training data for a class, and the training settings."""
-    from app import slm
+    from app import papercheck, slm
     out = {"local": slm.status(), "ai_mode": aiconfig.get(db, p.tenant_id).mode,
            "parameters": [{"name": n, "value": v, "meaning": m} for n, v, m in slm.PARAMETERS]}
     if offering_id:
@@ -227,7 +227,8 @@ def admin_slm(offering_id: uuid.UUID | None = None, db: Session = Depends(get_db
         steps = max(30, 3 * round(0.9 * t["pairs"]) // 2)
         out |= {"training": t, "steps": steps, "command": slm.command(steps)}
         out["stats"] = {"usage": slm.usage(db, p.tenant_id), "material": slm.material(db, off.current_version_id), "run": slm.training(),
-                        "learners": doubts.learning(db, off.id, off.current_version_id)["students"], "slips": slm.slips(db, off.current_version_id)}
+                        "learners": doubts.learning(db, off.id, off.current_version_id)["students"], "slips": slm.slips(db, off.current_version_id),
+                        "paper": papercheck.summary(db, off.current_version_id)}
         run = slm.training()
         vid = off.current_version_id
         out["stats"] |= {"behaviour": slm.behaviour(db, vid, off.id), "teaching": slm.teaching(db, p.tenant_id, vid, off.id),

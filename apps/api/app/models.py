@@ -393,6 +393,19 @@ class Item(Base, Tenanted):
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
+
+class PaperCheck(Base, Tenanted):
+    """The local SLM's reading of one question revision: clear, one right answer, key right. Advice for the admin only: it never blocks,
+    changes or approves a question."""
+    __tablename__ = "paper_check"
+    __table_args__ = (UniqueConstraint("item_id", "item_revision"),)
+    version_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("course_version.id", ondelete="CASCADE"), index=True)
+    item_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("item.id", ondelete="CASCADE"))
+    item_revision: Mapped[int] = mapped_column(default=1)
+    model: Mapped[str] = mapped_column(String(120))
+    ok: Mapped[bool] = mapped_column(Boolean)
+    issue: Mapped[str] = mapped_column(Text, default="")
+
 class Rubric(Base, Tenanted):
     __tablename__ = "rubric"
     __table_args__ = (UniqueConstraint("version_id", "external_id"),)

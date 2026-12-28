@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Brain, CheckCircle2, CircleAlert, Download } from "lucide-react";
 import { AdminShell } from "@/components/shell";
 import { Journey } from "@/components/slm-journey";
+import { HowItTrains } from "@/components/slm-training";
 import { Badge, Button, Card, Empty, ErrorState, Loading, PageHeader } from "@/components/ui";
 import { call } from "@/lib/api";
 import { useQuery } from "@/lib/hooks";
@@ -27,10 +28,13 @@ type Stats = {
     faq: { helpful: number; not_helpful: number };
     model: { purpose: string; calls: number; declined: number; rated: number; avg_confidence: number | null; high: number; medium: number; low: number; p50_seconds: number; p90_seconds: number }[] };
   areas: { key: string; label: string; train: number; valid: number; topics: number; of_topics: number; trained_percent: number }[];
-  run: { runs: { name: string; step: number; of: number | null; percent: number | null; train_loss: number | null; first_val_loss: number | null; last_val_loss: number | null; running: boolean }[];
+  run: { runs: { name: string; step: number; of: number | null; percent: number | null; train_loss: number | null; first_val_loss: number | null; last_val_loss: number | null; running: boolean;
+    trainable?: { percent: number; millions: number; of_millions: number } | null }[];
+    lora?: { layers?: number; rank?: number };
     results: { run: string; held_out: { examples: number; answerable: number; must_refuse: number }; base: Cmp; tuned: Cmp }[]; examples: { train?: number; valid?: number } };
   learners: { learners: number; shown: boolean; note?: string; answers?: number; accuracy?: number | null; hint_rate?: number | null; errors?: { pattern: string; count: number }[] };
   slips: { slip: string; answers: number; learners: number }[];
+  paper?: { questions: number; checked: number; flagged: number };
 };
 const KIND: Record<string, string> = { what: "what it is", why: "why it matters", analogy: "analogies", mistake: "common mistakes", term: "key terms", recap: "recap lines", example: "worked-example steps" };
 const PCT = (a: number, b: number) => (b ? `${Math.round((100 * a) / b)}%` : "-");
@@ -193,9 +197,17 @@ const MODE: Record<string, string> = { off: "Off", fixture: "Sample drafts", liv
 
 function journey(s: Stats) {
   const r = s.run.results.at(-1);
-  return { paid: s.usage.paid, local: s.usage.local, saved: s.usage.saved_rupees_estimate, notes: s.material.note_passages, topics: s.material.topics_with_notes,
+  const local = { ...s.usage.local, calls: s.usage.local.calls - (s.usage.local.by_purpose.find((x) => x.purpose === "paper_check")?.calls ?? 0) };
+  return { paper: s.paper, paid: s.usage.paid, local, saved: s.usage.saved_rupees_estimate, notes: s.material.note_passages, topics: s.material.topics_with_notes,
     bank: s.material.bank ?? {}, rows: s.run.examples.train ?? 0, steps: s.run.runs.reduce((a, x) => a + x.step, 0),
     result: r && { run: r.run, answerable: r.held_out.answerable, base: r.base.backed, tuned: r.tuned.backed } };
+}
+
+function training(s: Stats, faq: number) {
+  const runs = s.run.runs, t = runs.findLast((r) => r.trainable)?.trainable;
+  return { rows: s.run.examples.train ?? 0, faq, slips: s.slips.length, bank: Object.values(s.material.bank ?? {}).reduce((a, b) => a + b, 0),
+    learners: s.learners.learners, layers: s.run.lora?.layers ?? 16, rank: s.run.lora?.rank ?? null, trainedM: t?.millions ?? null, totalM: t?.of_millions ?? null,
+    pct: t?.percent ?? null, lossFrom: runs[0]?.first_val_loss ?? null, lossTo: runs.at(-1)?.last_val_loss ?? null };
 }
 
 function Body({ o }: { o?: string }) {
@@ -210,6 +222,7 @@ function Body({ o }: { o?: string }) {
   return (
     <div className="space-y-6">
       {d.stats && tab === "overview" && <Journey d={journey(d.stats)} />}
+      {d.stats && tab === "overview" && <HowItTrains d={training(d.stats, d.training?.faq_pairs ?? 0)} />}
       {d.stats && <TrainingStatus s={d.stats} served={l.model} />}
       <div role="tablist" aria-label="SLM sections" className="flex flex-wrap gap-2">{TABS.map(([k, n]) => (
         <button key={k} role="tab" type="button" aria-selected={tab === k} onClick={() => setTab(k)}

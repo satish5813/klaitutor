@@ -70,6 +70,8 @@ def usage(db: Session, tenant_id) -> dict:
                                    "out_tokens": round(float(tout or 0)), "rupees": round(float(paise or 0) / 100, 2)})
     for side in out.values():
         side["avg_seconds"] = round(sum(x["seconds"] * x["calls"] for x in side["by_purpose"]) / side["calls"], 1) if side["calls"] else None
+    out["paid"]["courses"] = db.scalar(select(func.count(func.distinct(ModelUsage.course_id))).where(  # courses the paid drafting was spent on
+        ModelUsage.tenant_id == tenant_id, ModelUsage.provider.notin_(["local", "fixture"]), ModelUsage.course_id.is_not(None)))
     paid_rate = out["paid"]["rupees"] / out["paid"]["tokens"] if out["paid"]["tokens"] else 0
     out["saved_rupees_estimate"] = round(out["local"]["tokens"] * paid_rate, 2)  # local tokens priced at the paid providers' average rate so far
     if out["local"]["since"]:
@@ -107,7 +109,9 @@ def _run(log: Path) -> dict | None:
     step, of = (steps[-1][0] if steps else 0), (int(total.group(1)) if total else None)
     return {"name": log.stem, "step": step, "of": of, "percent": min(100, round(100 * step / of)) if of else None,
             "train_loss": steps[-1][1] if steps else None, "first_val_loss": vals[0][1] if vals else None,
-            "last_val_loss": vals[-1][1] if vals else None, "running": log.stat().st_mtime > time.time() - 600}
+            "last_val_loss": vals[-1][1] if vals else None, "running": log.stat().st_mtime > time.time() - 600,
+            "trainable": (lambda m: m and {"percent": float(m[1]), "millions": float(m[2]), "of_millions": float(m[3])})(
+                re.search(r"Trainable parameters: ([0-9.]+)% \(([0-9.]+)M/([0-9.]+)M\)", txt))}
 
 
 def training() -> dict:
@@ -123,7 +127,11 @@ def training() -> dict:
             data[n] = sum(1 for _ in (DIR / "data" / f"{n}.jsonl").open())
         except OSError:
             pass
-    return {"runs": runs, "results": results, "examples": data}
+    lora = {}
+    if cfgs := sorted(DIR.glob("adapter*/adapter_config.json"), key=lambda p: p.stat().st_mtime):
+        c = json.loads(cfgs[-1].read_text())  # the newest adapter's settings, as mlx-lm wrote them
+        lora = {"layers": c.get("num_layers"), "rank": (c.get("lora_parameters") or {}).get("rank"), "model": c.get("model")}
+    return {"runs": runs, "results": results, "examples": data, "lora": lora}
 
 
 def slips(db: Session, vid) -> list[dict]:

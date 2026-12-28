@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import papercheck
 from app import bank, outcomes
 from app.models import Asset, AssetVersion, Blueprint, CourseVersion, Enrollment, Item, KnowledgeNode, Offering, ReviewComment, Rubric, SourcePage
 
@@ -63,6 +64,9 @@ def release_check(db: Session, v: CourseVersion) -> dict:
         seen[key] = i
         if i.status == "approved" and (problems := bank.validate_item(_item_dict(i), rubric_ids)):
             blockers.append({"code": "item_invalid", "target_type": "item", "id": str(i.id), "ref": i.external_id, "detail": problems[0]["message"]})
+    for c in papercheck.flags(db, v.id):  # the local SLM's advice: shown to the admin, never blocks a release
+        warnings.append({"code": "slm_flag", "target_type": "item", "id": str(c.item_id), "ref": next((i.external_id for i in items if i.id == c.item_id), ""),
+                         "detail": f"SLM check: {c.issue}"})
     approved_items = [{"knowledge_ids": i.knowledge_ids, "mode": i.mode, "status": i.status, "type": i.type, "btl": i.btl, "duration_s": i.duration_s}
                       for i in items]
     for b in db.scalars(select(Blueprint).where(Blueprint.version_id == v.id)):
